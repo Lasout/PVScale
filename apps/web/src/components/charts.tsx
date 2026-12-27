@@ -1,8 +1,9 @@
-import { useId } from "react";
-import type { ReactElement } from "react";
+import { useId, useRef, useState } from "react";
+import type { KeyboardEvent, PointerEvent, ReactElement, RefObject } from "react";
 
 import {
   formatEur,
+  formatEurSigned,
   formatKwh,
   formatKwhAxis,
   formatKw,
@@ -18,6 +19,11 @@ import {
  * responsive without a single layout effect; `height` sets the aspect ratio. Every chart is a
  * `role="img"` with a `<title>` and an `aria-label`, and every gradient id comes from `useId` so two
  * charts on one page never share a paint server.
+ *
+ * Four of them answer the pointer, a finger and the arrow keys through one shared cursor
+ * (`useChartCursor`) and one shared floating legend (`ChartTooltip`); the two others answer a plain
+ * hover with `<title>` children. Nothing is measured while rendering, so the server markup and the
+ * first client render always agree.
  */
 
 /* The Tailwind palette, spelled out: an SVG gradient stop and a stroke need a real colour. */
@@ -259,14 +265,300 @@ const useChartId = (prefix: string): string => {
 };
 
 /** The frame every chart shares: fixed viewBox, fluid width, announced as an image. */
-const frameProps = (title: string, height: number) =>
+const frameProps = (title: string, height: number, interactive = false) =>
   ({
     viewBox: `0 0 ${CHART_WIDTH} ${height}`,
     preserveAspectRatio: "xMidYMid meet",
-    className: "block h-auto w-full overflow-visible",
+    className: interactive
+      ? "block h-auto w-full overflow-visible rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+      : "block h-auto w-full overflow-visible",
     role: "img",
     "aria-label": title,
   }) as const;
+
+/** The swatch shapes of the static legends, reused by the tooltip rows. */
+const SWATCH_SOLAR = "h-1 w-4 rounded-full bg-linear-to-r from-amber-300 to-orange-500";
+const SWATCH_HATCH = "h-1 w-4 rounded-full bg-rose-400/35";
+const SWATCH_SLATE = "h-1 w-4 rounded-full bg-slate-500/70";
+const SWATCH_VIOLET = "h-1 w-4 rounded-full bg-violet-400";
+const SWATCH_SKY = "h-0 w-4 border-t-2 border-dashed border-sky-400";
+const SWATCH_DASHED = "h-0 w-4 border-t-2 border-dashed border-slate-300/70";
+const SWATCH_MONEY = "h-1 w-4 rounded-full bg-emerald-400";
+
+/** How the cursor snaps to a slot: the band under the pointer, or the nearest point. */
+type CursorMode = "band" | "point";
+
+/** Where the cursor is, in CSS pixels of the chart's own box. */
+type ChartPointer = {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+};
+
+/** One reading of the floating legend. */
+type TooltipRow = {
+  readonly swatch?: string;
+  readonly label: string;
+  readonly value: string;
+};
+
+type ChartCursor = {
+  readonly active: number | null;
+  readonly pointer: ChartPointer | null;
+  readonly svgRef: RefObject<SVGSVGElement | null>;
+  readonly hit: {
+    readonly onPointerMove: (event: PointerEvent<SVGRectElement>) => void;
+    readonly onPointerDown: (event: PointerEvent<SVGRectElement>) => void;
+    readonly onPointerLeave: () => void;
+    readonly onPointerCancel: () => void;
+  };
+  readonly onKeyDown: (event: KeyboardEvent<SVGSVGElement>) => void;
+};
+
+/**
+ * The shared cursor of the interactive charts: one slot under the pointer, reachable with a mouse, a
+ * finger and the arrow keys, and `null` until the reader asks for it. No geometry is measured while
+ * rendering — it is read from the event's own boxes — so the server markup and the first client
+ * render are identical. `positions` are the slot x fractions for data whose points are not evenly
+ * spaced, such as a curve whose x axis is a power in kWc rather than a list index.
+ */
+const useChartCursor = (
+  count: number,
+  mode: CursorMode,
+  positions?: readonly number[],
+): ChartCursor => {
+  const [cursor, setCursor] = useState<{
+    readonly index: number;
+    readonly pointer: ChartPointer;
+  } | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  const spread = positions !== undefined && positions.length === count ? positions : undefined;
+
+  /** The slot nearest to a 0-1 ratio across the plot. */
+  const slotAt = (ratio: number): number => {
+    if (spread !== undefined) {
+      let best = 0;
+      let distance = Number.POSITIVE_INFINITY;
+
+      spread.forEach((position, index) => {
+        const gap = Math.abs(position - ratio);
+
+        if (gap < distance) {
+          distance = gap;
+          best = index;
+        }
+      });
+
+      return best;
+    }
+
+    if (mode === "band") {
+      return Math.min(count - 1, Math.max(0, Math.floor(ratio * count)));
+    }
+
+    return Math.min(count - 1, Math.max(0, Math.round(ratio * (count - 1))));
+  };
+
+  /** The x fraction of a slot, used to place the tooltip when the cursor came from the keyboard. */
+  const fractionOf = (index: number): number => {
+    if (spread !== undefined) {
+      return clamp01(spread[index] ?? 0);
+    }
+
+    if (mode === "band") {
+      return count <= 0 ? 0 : (index + 0.5) / count;
+    }
+
+    return count <= 1 ? 0.5 : index / (count - 1);
+  };
+
+  const handlePointer = (event: PointerEvent<SVGRectElement>): void => {
+    if (count <= 0) {
+      return;
+    }
+
+    const target = event.currentTarget;
+    // The ratio is read off the hit area, which is the plot; the tooltip is placed in the SVG box.
+    const plot = target.getBoundingClientRect();
+    const box = target.ownerSVGElement?.getBoundingClientRect() ?? plot;
+
+    if (!Number.isFinite(plot.width) || plot.width <= 0) {
+      return;
+    }
+
+    if (!Number.isFinite(box.width) || box.width <= 0 || !Number.isFinite(box.height)) {
+      return;
+    }
+
+    const ratio = Math.min(1, Math.max(0, (event.clientX - plot.left) / plot.width));
+
+    setCursor({
+      index: slotAt(ratio),
+      pointer: {
+        x: Math.min(box.width, Math.max(0, event.clientX - box.left)),
+        y: Math.min(box.height, Math.max(0, event.clientY - box.top)),
+        width: box.width,
+        height: box.height,
+      },
+    });
+  };
+
+  const onKeyDown = (event: KeyboardEvent<SVGSVGElement>): void => {
+    if (count <= 0) {
+      return;
+    }
+
+    const current = cursor?.index ?? -1;
+    let next: number | null = null;
+
+    if (event.key === "ArrowLeft") {
+      next = current <= 0 ? 0 : current - 1;
+    } else if (event.key === "ArrowRight") {
+      next = current < 0 ? 0 : Math.min(count - 1, current + 1);
+    } else if (event.key === "Home") {
+      next = 0;
+    } else if (event.key === "End") {
+      next = count - 1;
+    } else if (event.key === "Escape") {
+      setCursor(null);
+
+      return;
+    }
+
+    if (next === null) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const box = svgRef.current?.getBoundingClientRect();
+    const width = box !== undefined && Number.isFinite(box.width) ? box.width : 0;
+    const height = box !== undefined && Number.isFinite(box.height) ? box.height : 0;
+
+    // The keyboard has no pointer: park the card in the upper quarter, above the curves.
+    setCursor({
+      index: next,
+      pointer: { x: fractionOf(next) * width, y: height * 0.25, width, height },
+    });
+  };
+
+  return {
+    active: cursor?.index ?? null,
+    pointer: cursor?.pointer ?? null,
+    svgRef,
+    hit: {
+      onPointerMove: handlePointer,
+      onPointerDown: handlePointer,
+      onPointerLeave: () => {
+        setCursor(null);
+      },
+      onPointerCancel: () => {
+        setCursor(null);
+      },
+    },
+    onKeyDown,
+  };
+};
+
+/**
+ * The floating legend. It is mounted from the first render — an `aria-live` region has to be in the
+ * page before its content changes to be announced — and only its text and its absolute position
+ * change, so it adds no height and never shifts the chart. In the outer quarter it flips to the
+ * other side of the cursor, and near the floor to above it, always 14 px clear of the pointer.
+ */
+const ChartTooltip = (props: {
+  readonly pointer: ChartPointer | null;
+  readonly title: string | null;
+  readonly rows: readonly TooltipRow[];
+}): ReactElement => {
+  const pointer = props.pointer;
+  const gap = 14;
+  const flipLeft = pointer !== null && pointer.x > pointer.width * 0.75;
+  const flipUp = pointer !== null && pointer.y > pointer.height * 0.6;
+
+  return (
+    <div
+      aria-live="polite"
+      aria-atomic="true"
+      className={`pointer-events-none absolute top-0 left-0 z-10 max-w-[16rem] rounded-xl border border-white/10 bg-[#0b1120]/95 px-3 py-2 text-[11px] leading-snug text-slate-300 shadow-xl backdrop-blur ${
+        pointer === null ? "opacity-0" : ""
+      }`}
+      style={
+        pointer === null
+          ? undefined
+          : {
+              left: flipLeft ? pointer.x - gap : pointer.x + gap,
+              top: flipUp ? pointer.y - gap : pointer.y + gap,
+              transform: `translate(${flipLeft ? "-100%" : "0"}, ${flipUp ? "-100%" : "0"})`,
+            }
+      }
+    >
+      {props.title === null ? null : (
+        <>
+          {/* The card is the picture; this sentence is what a reader hears. */}
+          <span className="sr-only">
+            {`${props.title}. ${props.rows
+              .map((row) => `${row.label} : ${row.value}`)
+              .join(". ")}`}
+          </span>
+          <span aria-hidden="true" className="block">
+            <span className="mb-1 block text-[10px] tracking-[0.18em] text-slate-400 uppercase">
+              {props.title}
+            </span>
+            <span className="flex flex-col gap-0.5">
+              {props.rows.map((row) => (
+                <span key={row.label} className="flex items-baseline justify-between gap-3">
+                  <span className="inline-flex items-center gap-1.5">
+                    {row.swatch === undefined ? null : (
+                      <span className={`block ${row.swatch}`} />
+                    )}
+                    {row.label}
+                  </span>
+                  <span className="font-semibold text-slate-100 tabular-nums">{row.value}</span>
+                </span>
+              ))}
+            </span>
+          </span>
+        </>
+      )}
+    </div>
+  );
+};
+
+/** The dashed crosshair the cursor leaves on the plot. */
+const CursorLine = (props: {
+  readonly x: number;
+  readonly top: number;
+  readonly bottom: number;
+}): ReactElement => (
+  <line
+    x1={props.x}
+    x2={props.x}
+    y1={props.top}
+    y2={props.bottom}
+    stroke={alpha(SLATE_300, 0.35)}
+    strokeWidth={1}
+    strokeDasharray="3 3"
+  />
+);
+
+/** The dot of a series under the cursor, ringed in the panel colour so it stands off the fill. */
+const CursorDot = (props: {
+  readonly x: number;
+  readonly y: number;
+  readonly color: string;
+}): ReactElement => (
+  <circle
+    cx={props.x}
+    cy={props.y}
+    r={3.4}
+    fill={props.color}
+    stroke={PANEL_BACKGROUND}
+    strokeWidth={1.6}
+  />
+);
 
 /** One month of a production and consumption profile, in kWh. */
 export type MonthPoint = {
@@ -308,9 +600,22 @@ export const MonthlyBars = (props: {
 
   const solarId = `${useChartId("monthly")}-solar`;
   const title = `Production et consommation mensuelles, axe gradué jusqu'à ${formatKwhAxis(axis.top)}`;
+  const cursor = useChartCursor(data.length === 0 ? 0 : MONTHS_PER_YEAR, "band");
+  const activeIndex = cursor.active;
+  const activePoint = activeIndex === null ? undefined : data[activeIndex];
+  const activeCenter = activeIndex === null ? 0 : padding.left + bandWidth * (activeIndex + 0.5);
+  const activeProduction = activePoint?.production ?? 0;
+  const activeConsumption = activePoint?.consumption ?? 0;
+  const activeInjected = activePoint?.injected ?? 0;
 
   return (
-    <svg {...frameProps(title, height)}>
+    <div className="relative">
+      <svg
+        {...frameProps(title, height, true)}
+        ref={cursor.svgRef}
+        tabIndex={0}
+        onKeyDown={cursor.onKeyDown}
+      >
       <title>{title}</title>
       <defs>
         <linearGradient id={solarId} x1="0" y1="0" x2="0" y2="1">
@@ -387,6 +692,32 @@ export const MonthlyBars = (props: {
         );
       })}
 
+      {/* The group is always there, so hovering never remounts the elements around it. */}
+      <g>
+        {activeIndex === null ? null : (
+          <>
+            <rect
+              x={padding.left + bandWidth * activeIndex}
+              y={padding.top}
+              width={bandWidth}
+              height={plotHeight}
+              fill={alpha(AMBER_300, 0.07)}
+            />
+            <CursorLine x={activeCenter} top={padding.top} bottom={baseline} />
+            <CursorDot
+              x={activeCenter - barWidth / 2 - 1}
+              y={yOf(activeProduction)}
+              color={AMBER_300}
+            />
+            <CursorDot
+              x={activeCenter + 1 + barWidth / 2}
+              y={yOf(activeConsumption)}
+              color={SLATE_400}
+            />
+          </>
+        )}
+      </g>
+
       <line
         x1={padding.left}
         x2={padding.left + plotWidth}
@@ -395,7 +726,35 @@ export const MonthlyBars = (props: {
         stroke={alpha(SLATE_400, 0.35)}
         strokeWidth={1}
       />
-    </svg>
+
+      <rect
+        {...cursor.hit}
+        x={padding.left}
+        y={padding.top}
+        width={plotWidth}
+        height={plotHeight}
+        fill="transparent"
+      />
+      </svg>
+
+      <ChartTooltip
+        pointer={cursor.pointer}
+        title={activeIndex === null ? null : monthShort(activeIndex + 1)}
+        rows={
+          activeIndex === null
+            ? []
+            : [
+                { swatch: SWATCH_SOLAR, label: "Production", value: formatKwh(activeProduction) },
+                {
+                  swatch: SWATCH_SLATE,
+                  label: "Consommation",
+                  value: formatKwh(activeConsumption),
+                },
+                { swatch: SWATCH_HATCH, label: "Injectée", value: formatKwh(activeInjected) },
+              ]
+        }
+      />
+    </div>
   );
 };
 
@@ -441,10 +800,19 @@ export const DayProfile = (props: {
   const solarId = `${chartId}-solar`;
   const slateId = `${chartId}-slate`;
   const title = `Profil horaire sur 24 heures, pic à ${formatKwhAxis(axis.top)}`;
+  const cursor = useChartCursor(data.length, "point");
+  const activeIndex = cursor.active;
+  const activePoint = activeIndex === null ? undefined : data[activeIndex];
+  const activeX = activeIndex === null ? 0 : xOfIndex(activeIndex);
 
   return (
-    <div className="flex flex-col gap-2">
-      <svg {...frameProps(title, height)}>
+    <div className="relative flex flex-col gap-2">
+      <svg
+        {...frameProps(title, height, true)}
+        ref={cursor.svgRef}
+        tabIndex={0}
+        onKeyDown={cursor.onKeyDown}
+      >
         <title>{title}</title>
         <defs>
           <linearGradient id={solarId} x1="0" y1="0" x2="0" y2="1">
@@ -514,6 +882,19 @@ export const DayProfile = (props: {
           );
         })}
 
+        {/* The group is always there, so hovering never remounts the elements around it. */}
+        <g>
+          {activeIndex === null || activePoint === undefined ? null : (
+            <>
+              <CursorLine x={activeX} top={padding.top} bottom={baseline} />
+              <CursorDot x={activeX} y={yOf(activePoint.production)} color={AMBER_300} />
+              <CursorDot x={activeX} y={yOf(activePoint.consumption)} color={SLATE_400} />
+              <CursorDot x={activeX} y={yOf(activePoint.discharged)} color={VIOLET_400} />
+              <CursorDot x={activeX} y={yOf(activePoint.imported)} color={SKY_400} />
+            </>
+          )}
+        </g>
+
         <line
           x1={padding.left}
           x2={padding.left + plotWidth}
@@ -522,7 +903,47 @@ export const DayProfile = (props: {
           stroke={alpha(SLATE_400, 0.35)}
           strokeWidth={1}
         />
+
+        <rect
+          {...cursor.hit}
+          x={padding.left}
+          y={padding.top}
+          width={plotWidth}
+          height={plotHeight}
+          fill="transparent"
+        />
       </svg>
+
+      <ChartTooltip
+        pointer={cursor.pointer}
+        title={activeIndex === null ? null : hourLabel(activeIndex)}
+        rows={
+          activePoint === undefined
+            ? []
+            : [
+                {
+                  swatch: SWATCH_SOLAR,
+                  label: "Production",
+                  value: formatKwh(activePoint.production),
+                },
+                {
+                  swatch: SWATCH_SLATE,
+                  label: "Consommation",
+                  value: formatKwh(activePoint.consumption),
+                },
+                {
+                  swatch: SWATCH_VIOLET,
+                  label: "Décharge batterie",
+                  value: formatKwh(activePoint.discharged),
+                },
+                {
+                  swatch: SWATCH_SKY,
+                  label: "Soutirage réseau",
+                  value: formatKwh(activePoint.imported),
+                },
+              ]
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
         {DAY_LEGEND.map((item) => (
@@ -624,10 +1045,25 @@ export const YearOverview = (props: {
   const title = `Production ${annual(totals.production)}, dont ${annual(
     totals.selfConsumed,
   )} autoconsommés, consommation ${annual(totals.consumption)}`;
+  const cursor = useChartCursor(data.length, "point");
+  const activeIndex = cursor.active;
+  const activePoint = activeIndex === null ? undefined : data[activeIndex];
+  const activeX = activeIndex === null ? 0 : xOfSlot(activeIndex);
+  const activeSelfConsumed = activePoint === undefined ? 0 : nonNegative(activePoint.selfConsumed);
+  const activeInjected = activePoint === undefined ? 0 : nonNegative(activePoint.injected);
+  const activeConsumption = activePoint === undefined ? 0 : nonNegative(activePoint.consumption);
+  // The coverage of the month: the part of the load the array carried itself.
+  const activeCoverage =
+    activeConsumption > 0 ? clamp01(activeSelfConsumed / activeConsumption) : 0;
 
   return (
-    <div className="flex flex-col gap-2">
-      <svg {...frameProps(title, height)}>
+    <div className="relative flex flex-col gap-2">
+      <svg
+        {...frameProps(title, height, true)}
+        ref={cursor.svgRef}
+        tabIndex={0}
+        onKeyDown={cursor.onKeyDown}
+      >
         <title>{title}</title>
         <defs>
           <linearGradient id={solarId} x1="0" y1="0" x2="0" y2="1">
@@ -720,6 +1156,22 @@ export const YearOverview = (props: {
           </text>
         ))}
 
+        {/* The group is always there, so hovering never remounts the elements around it. */}
+        <g>
+          {activePoint === undefined ? null : (
+            <>
+              <CursorLine x={activeX} top={padding.top} bottom={baseline} />
+              <CursorDot x={activeX} y={yOf(activeSelfConsumed)} color={AMBER_400} />
+              <CursorDot
+                x={activeX}
+                y={yOf(activeSelfConsumed + activeInjected)}
+                color={ROSE_400}
+              />
+              <CursorDot x={activeX} y={yOf(activeConsumption)} color={SLATE_300} />
+            </>
+          )}
+        </g>
+
         <line
           x1={padding.left}
           x2={padding.left + plotWidth}
@@ -728,7 +1180,46 @@ export const YearOverview = (props: {
           stroke={alpha(SLATE_400, 0.35)}
           strokeWidth={1}
         />
+
+        <rect
+          {...cursor.hit}
+          x={padding.left}
+          y={padding.top}
+          width={plotWidth}
+          height={plotHeight}
+          fill="transparent"
+        />
       </svg>
+
+      <ChartTooltip
+        pointer={cursor.pointer}
+        title={
+          activePoint === undefined
+            ? null
+            : `${monthShort((activeIndex ?? 0) + 1)} · ${formatKwh(nonNegative(activePoint.production))}`
+        }
+        rows={
+          activePoint === undefined
+            ? []
+            : [
+                {
+                  swatch: SWATCH_SOLAR,
+                  label: "Autoconsommée",
+                  value: formatKwh(activeSelfConsumed),
+                },
+                { swatch: SWATCH_HATCH, label: "Injectée", value: formatKwh(activeInjected) },
+                {
+                  swatch: SWATCH_DASHED,
+                  label: "Consommation",
+                  value: formatKwh(activeConsumption),
+                },
+                {
+                  label: "Couverture solaire",
+                  value: formatPct(activeCoverage),
+                },
+              ]
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
         {YEAR_LEGEND.map((item) => (
@@ -764,6 +1255,7 @@ export const EnergyBalance = (props: {
   const rows = [
     {
       title: "Production",
+      noun: "production",
       total: formatKwh(props.production),
       ratio: producedTotal > 0 ? clamp01(props.selfConsumed / producedTotal) : 0,
       solarLabel: "Autoconsommée",
@@ -773,6 +1265,7 @@ export const EnergyBalance = (props: {
     },
     {
       title: "Consommation",
+      noun: "consommation",
       total: formatKwh(props.consumption),
       ratio: consumedTotal > 0 ? clamp01(props.selfConsumed / consumedTotal) : 0,
       solarLabel: "Solaire",
@@ -836,7 +1329,10 @@ export const EnergyBalance = (props: {
               height={barHeight}
               rx={barHeight / 2}
               fill={`url(#${solarId})`}
-            />
+            >
+              {/* A native hover answer, with no extra layout. */}
+              <title>{`${row.solarLabel} : ${formatKwh(row.solarValue)}, ${formatPct(row.ratio)} de la ${row.noun}`}</title>
+            </rect>
             <rect
               x={otherX}
               y={barY}
@@ -846,7 +1342,9 @@ export const EnergyBalance = (props: {
               fill={alpha(SKY_400, 0.22)}
               stroke={alpha(SKY_400, 0.45)}
               strokeWidth={1}
-            />
+            >
+              <title>{`${row.otherLabel} : ${formatKwh(row.otherValue)}, ${formatPct(1 - row.ratio)} de la ${row.noun}`}</title>
+            </rect>
 
             {row.ratio >= 0.2 ? (
               <text
@@ -948,9 +1446,24 @@ export const SizingCurve = (props: {
     count === 0
       ? "Courbe de dimensionnement, aucune puissance simulée"
       : `Valeur nette par puissance installée, de ${formatKw(kwcMin)} à ${formatKw(kwcMax)}`;
+  // The slots are the simulated powers, not list indices, so an irregular grid still snaps right.
+  const cursor = useChartCursor(
+    count,
+    "point",
+    data.map((point) => (plotWidth <= 0 ? 0.5 : (xOf(point.kwc) - padding.left) / plotWidth)),
+  );
+  const activeIndex = cursor.active;
+  const activePoint = activeIndex === null ? undefined : data[activeIndex];
+  const activeX = activePoint === undefined ? 0 : xOf(activePoint.kwc);
 
   return (
-    <svg {...frameProps(title, height)}>
+    <div className="relative">
+      <svg
+        {...frameProps(title, height, true)}
+        ref={cursor.svgRef}
+        tabIndex={0}
+        onKeyDown={cursor.onKeyDown}
+      >
       <title>{title}</title>
       <defs>
         <linearGradient id={lineId} x1="0" y1="0" x2="1" y2="0">
@@ -1073,6 +1586,25 @@ export const SizingCurve = (props: {
         </>
       ) : null}
 
+      {/* The group is always there, so hovering never remounts the elements around it. */}
+      <g>
+        {activePoint === undefined ? null : (
+          <>
+            <CursorLine x={activeX} top={padding.top} bottom={baseline} />
+            <circle
+              cx={activeX}
+              cy={yOf(activePoint.npv)}
+              r={6.5}
+              fill="none"
+              stroke={AMBER_300}
+              strokeWidth={1.2}
+              strokeOpacity={0.55}
+            />
+            <CursorDot x={activeX} y={yOf(activePoint.npv)} color={AMBER_300} />
+          </>
+        )}
+      </g>
+
       <line
         x1={padding.left}
         x2={padding.left + plotWidth}
@@ -1081,7 +1613,38 @@ export const SizingCurve = (props: {
         stroke={alpha(SLATE_400, 0.35)}
         strokeWidth={1}
       />
-    </svg>
+
+      <rect
+        {...cursor.hit}
+        x={padding.left}
+        y={padding.top}
+        width={plotWidth}
+        height={plotHeight}
+        fill="transparent"
+      />
+      </svg>
+
+      <ChartTooltip
+        pointer={cursor.pointer}
+        title={activePoint === undefined ? null : formatKw(activePoint.kwc)}
+        rows={
+          activePoint === undefined
+            ? []
+            : [
+                {
+                  swatch: SWATCH_SOLAR,
+                  label: "Valeur nette",
+                  value: formatEur(activePoint.npv),
+                },
+                {
+                  swatch: SWATCH_MONEY,
+                  label: "Économies par an",
+                  value: formatEurSigned(activePoint.savings),
+                },
+              ]
+        }
+      />
+    </div>
   );
 };
 
@@ -1209,6 +1772,8 @@ export const PaybackMeter = (props: {
 
         {markerX === null ? null : (
           <g>
+            {/* A native hover answer on the marker. */}
+            <title>{`Retour sur investissement : ${formatYears(years)}, horizon ${formatYears(horizon)}`}</title>
             <line
               x1={markerX}
               x2={markerX}

@@ -180,7 +180,7 @@ const YearSection = ({ study }: { readonly study: StudyResponse }) => (
     <SectionTitle
       eyebrow="Saisonnalité"
       title="Une année de production, une année de consommation"
-      hint="La surface garde ce qui est consommé sur place, la hachure montre ce qui part sur le réseau, la courbe rappelle la consommation. En décembre, la production s'effondre quand la consommation culmine."
+      hint="La surface garde ce qui est consommé sur place, la hachure montre ce qui part sur le réseau, la courbe rappelle la consommation. Survolez un mois — ou tabulez jusqu'au graphique et utilisez les flèches — pour lire ses chiffres."
     />
     <div className="mt-4">
       <YearOverview
@@ -223,7 +223,7 @@ const DaySection = ({ study }: { readonly study: StudyResponse }) => {
       <SectionTitle
         eyebrow="Journée type"
         title={`24 heures moyennes en ${monthShort(month)}`}
-        hint="Production, consommation, décharge de la batterie et appels au réseau, heure par heure."
+        hint="Production, consommation, décharge de la batterie et appels au réseau, heure par heure. Survolez pour lire une heure précise, ou déplacez le curseur aux flèches du clavier."
       />
       <div className="mt-4 flex flex-wrap gap-1.5">
         {study.typical_days.map((entry) => (
