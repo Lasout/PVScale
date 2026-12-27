@@ -63,6 +63,14 @@ const MODE_HINTS: Record<ConsumptionMode, string> = {
   csv: "export du compteur",
 };
 
+const CSV_UNIT_LABELS: Record<string, string> = {
+  w: "puissance en W",
+  kw: "puissance en kW",
+  wh: "énergie en Wh par pas",
+  kwh_step: "énergie en kWh par pas",
+  kwh_index: "index de compteur en kWh",
+};
+
 const CRITERIA = [
   { value: "coverage", label: "Couverture", hint: "la plus grande taille rentable" },
   { value: "npv", label: "Valeur", hint: "le meilleur gain sur 25 ans" },
@@ -85,6 +93,32 @@ const previewQuery = (site: Site, tilt: number, azimuth: number, year: number) =
       ),
     staleTime: 10 * 60 * 1000,
   });
+
+/**
+ * A meter export's text, decoded from whatever the portal wrote.
+ *
+ * Energy portals still ship ISO-8859-1 files (accents then read as U+FFFD) and the odd UTF-16 one
+ * (every other byte a NUL, which no CSV parser survives). The byte-order mark decides when there is
+ * one, and a failed UTF-8 decode falls back to Latin-1 rather than to a file the parser refuses.
+ */
+const readTextFile = async (file: File): Promise<string> => {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder("utf-16le").decode(bytes);
+  }
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    try {
+      return new TextDecoder("utf-16be").decode(bytes);
+    } catch {
+      return new TextDecoder("utf-16le").decode(bytes);
+    }
+  }
+
+  const utf8 = new TextDecoder("utf-8").decode(bytes);
+
+  return utf8.includes("\uFFFD") ? new TextDecoder("iso-8859-1").decode(bytes) : utf8.replace(/^\uFEFF/u, "");
+};
 
 const SolarMark = () => (
   <span
@@ -132,6 +166,9 @@ const StudyPage = () => {
 
   const [mode, setMode] = useState<ConsumptionMode>("profile");
   const [annualKwh, setAnnualKwh] = useState(4500);
+  // A file's own total is authoritative; the field only overrides it when the user types in it,
+  // which is what a three-day export needs to be rescaled to the real year.
+  const [annualEdited, setAnnualEdited] = useState(false);
   const [electricHeating, setElectricHeating] = useState(false);
   const [workFromHome, setWorkFromHome] = useState(false);
   const [nightWaterHeater, setNightWaterHeater] = useState(false);
@@ -168,7 +205,7 @@ const StudyPage = () => {
             year,
             csv_unit: csvUnit,
             location: { latitude: site.latitude, longitude: site.longitude, label: site.label },
-            annual_kwh: mode === "csv" ? null : annualKwh,
+            annual_kwh: annualEdited ? annualKwh : null,
           },
           throwOnError: true,
         })
@@ -200,7 +237,7 @@ const StudyPage = () => {
     if (file === undefined) {
       return;
     }
-    const text = await file.text();
+    const text = await readTextFile(file);
     setCsvText(text);
     setCsvName(file.name);
     setMode("csv");
@@ -213,7 +250,7 @@ const StudyPage = () => {
   const submit = () => {
     const consumption: ConsumptionSpec = {
       mode,
-      annual_kwh: mode === "csv" ? null : annualKwh,
+      annual_kwh: annualEdited ? annualKwh : null,
       csv_text: mode === "csv" ? csvText : null,
       csv_unit: csvUnit,
       csv_has_header: null,
@@ -375,9 +412,10 @@ const StudyPage = () => {
                     {csvReport === null ? null : (
                       <Callout tone="success" title="Fichier lu">
                         {formatKwh(csvReport.consumption.annual_kwh)} par an, pas de{" "}
-                        {csvReport.consumption.step_minutes} min, unité détectée :{" "}
-                        {csvReport.consumption.detected_unit}. {csvReport.consumption.days_covered} jours
-                        couverts.
+                        {csvReport.consumption.step_minutes} min, unité lue :{" "}
+                        {CSV_UNIT_LABELS[csvReport.consumption.detected_unit] ?? csvReport.consumption.detected_unit}.
+                        {" "}
+                        {csvReport.consumption.days_covered} jours couverts.
                         {(csvReport.consumption.warnings ?? []).length === 0
                           ? ""
                           : ` ${(csvReport.consumption.warnings ?? []).join(" ")}`}
@@ -407,13 +445,22 @@ const StudyPage = () => {
                 <Field
                   label="Consommation annuelle"
                   htmlFor="annual"
-                  hint="Figure sur votre facture : la ligne « consommation annuelle »."
+                  hint={
+                    mode === "csv"
+                      ? csvReport === null
+                        ? "Facultatif : laissez vide pour utiliser le total du fichier."
+                        : `Facultatif : votre fichier donne ${formatKwh(csvReport.consumption.annual_kwh)}. Saisissez votre total annuel s'il ne couvre qu'une partie de l'année.`
+                      : "Figure sur votre facture : la ligne « consommation annuelle »."
+                  }
                   suffix={mode === "csv" ? "facultatif, pour recaler" : undefined}
                 >
                   <NumberInput
                     id="annual"
                     value={annualKwh}
-                    onChange={setAnnualKwh}
+                    onChange={(value) => {
+                      setAnnualKwh(value);
+                      setAnnualEdited(true);
+                    }}
                     min={100}
                     max={30000}
                     step={100}

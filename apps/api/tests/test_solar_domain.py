@@ -147,3 +147,73 @@ def test_a_battery_is_replaced_inside_the_horizon() -> None:
     assert with_replacement.npv_eur < without.npv_eur
     # Payback is net of the operating costs, not gross: 6000 / (600 - 60), rounded to the cent.
     assert without.payback_years == pytest.approx(6000.0 / (600.0 - 60.0), abs=0.01)
+
+
+# RÉSÉDA is the format the French energy portals export, and the two shapes below are verbatim
+# samples: a title line before the header, `dd-mm-yyyy` dates, decimal points, a daily total beside a
+# meter index, and a half-hourly load curve whose clock lives in its own column.
+RESEDA_DAILY = """;;BASE Base;BASE Base;;;;;;;;;;;;;;;;
+Date;Nature relève;Consommation (kWh);Index;;;;;;;;;;;;;;;;
+01-01-2026;evt réelle;76;5044;;;;;;;;;;;;;;;;
+02-01-2026;evt réelle;75;5120;;;;;;;;;;;;;;;;
+03-01-2026;evt réelle;81;5195;;;;;;;;;;;;;;;;
+"""
+
+RESEDA_HALF_HOURLY = """Date;Heure;Calendrier;Poste;Puissance (W);
+01/01/2026;00:00:00;;toutes heures banalisé;2542;
+01/01/2026;00:30:00;;toutes heures banalisé;2592;
+01/01/2026;01:00:00;;toutes heures banalisé;2606;
+01/01/2026;01:30:00;;toutes heures banalisé;2618;
+01/01/2026;02:00:00;;toutes heures banalisé;2630;
+01/01/2026;02:30:00;;toutes heures banalisé;2688;
+01/01/2026;03:00:00;;toutes heures banalisé;2670;
+01/01/2026;03:30:00;;toutes heures banalisé;2698;
+01/01/2026;04:00:00;;toutes heures banalisé;2922;
+01/01/2026;04:30:00;;toutes heures banalisé;3072;
+01/01/2026;05:00:00;;toutes heures banalisé;3032;
+01/01/2026;05:30:00;;toutes heures banalisé;3026;
+01/01/2026;06:00:00;;toutes heures banalisé;3054;
+01/01/2026;06:30:00;;toutes heures banalisé;3082;
+01/01/2026;07:00:00;;toutes heures banalisé;4716;
+"""
+
+
+def test_a_dd_mm_yyyy_date_is_not_read_as_a_utc_offset() -> None:
+    """`01-01-2026` ends with `-2026`, which looks exactly like a UTC offset. It is not one."""
+    from datetime import datetime
+
+    from api.solar.timeseries import parse_timestamp
+
+    assert parse_timestamp("01-01-2026") == datetime(2026, 1, 1)
+    assert parse_timestamp("31-12-2025") == datetime(2025, 12, 31)
+    # A real offset, after a real time, still bites.
+    assert parse_timestamp("2025-03-01T00:30:00+01:00") is not None
+    assert parse_timestamp("2025-03-01T00:30:00+01:00").utcoffset().total_seconds() == 3600
+
+
+def test_a_reseda_daily_export_is_read_with_its_preamble_and_its_kwh_column() -> None:
+    profile = consumption.parse_csv(
+        RESEDA_DAILY, year=YEAR, latitude=45.76, longitude=4.84, annual_kwh=ANNUAL_KWH
+    )
+
+    assert profile.detected_unit == "kwh_step"
+    assert profile.step_minutes == 1440
+    assert profile.days_covered == 3
+    assert profile.rows_read == 3
+    assert profile.annual_kwh == pytest.approx(ANNUAL_KWH, rel=1e-3)
+    # The daily total is spread over the day it belongs to, morning included.
+    assert sum(profile.daily_kwh) == pytest.approx(ANNUAL_KWH / 365, rel=1e-2)
+    assert profile.daily_kwh[7] > 0
+
+
+def test_a_reseda_half_hourly_curve_keeps_its_thirty_minute_step() -> None:
+    profile = consumption.parse_csv(RESEDA_HALF_HOURLY, year=YEAR, latitude=45.76, longitude=4.84)
+
+    assert profile.detected_unit == "w"
+    assert profile.step_minutes == 30
+    assert profile.rows_read == 15
+    # The two half-hours of hour 0 sum into it, and the file's own shape survives the projection: the
+    # ratio between the first two hours is the ratio of their average power.
+    assert profile.daily_kwh[0] / profile.daily_kwh[1] == pytest.approx(
+        (2.542 + 2.592) / (2.606 + 2.618), rel=0.02
+    )

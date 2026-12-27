@@ -40,17 +40,22 @@ DAILY_SHAPE = tuple(value / sum(DAILY_SHAPE_RAW) for value in DAILY_SHAPE_RAW)
 
 DATE_KEYS = ("horodat", "date", "jour", "time", "periode")
 TIME_KEYS = ("heure", "hour")
-VALUE_KEYS = (
-    "valeur",
-    "value",
-    "consommation",
-    "conso",
-    "puissance",
-    "power",
-    "energie",
-    "kwh",
-    "wh",
-)
+# Ranked: an export that carries both "Consommation (kWh)" and "Index" is read as energy, taking the
+# index only when there is nothing better. The rank breaks the tie the file's column order creates.
+VALUE_KEYS = {
+    "consommation": 4,
+    "conso": 4,
+    "energie": 4,
+    "valeur": 3,
+    "value": 3,
+    "puissance": 2,
+    "power": 2,
+    "kwh": 2,
+    "wh": 2,
+    "index": 1,
+    "cumul": 1,
+    "compteur": 1,
+}
 INDEX_KEYS = ("index", "cumul", "compteur")
 NUMBER = re.compile(r"-?\d+(?:[ .\u202f]\d{3})*(?:[.,]\d+)?|-?\d+(?:[.,]\d+)?")
 
@@ -136,6 +141,47 @@ def _is_datetime_cell(text: str) -> bool:
     return parse_timestamp(text) is not None
 
 
+def _layout(raw_rows: list[list[str]]) -> tuple[list[str] | None, list[list[str]]]:
+    """The header row, and the data rows after it, ignoring any preamble above them.
+
+    A RÉSÉDA export opens with a title line — `;;BASE Base;BASE Base;;;;` — before its real header.
+    Treating the first line as the header made every such file unreadable, so the split is decided by
+    where the readings start: the first row whose clock column parses as a date, and the row just
+    above it if that row names fields.
+    """
+    # A year of half-hourly readings is 17 520 rows, and probing every cell for a date costs more
+    # than the parse itself: the layout is a property of the file's first lines, so it is read from a
+    # sample of them.
+    sample = raw_rows[:60]
+    width = max(len(row) for row in raw_rows)
+    scores = [
+        sum(1 for row in sample if index < len(row) and _is_datetime_cell(row[index]))
+        for index in range(width)
+    ]
+    best = max(scores) if scores else 0
+    if best == 0:
+        first = raw_rows[0]
+        looks_named = any(any(char.isalpha() for char in cell) for cell in first) and not any(
+            _parse_number(cell) is not None for cell in first
+        )
+        return (first if looks_named else None), (raw_rows[1:] if looks_named else raw_rows)
+
+    clock = scores.index(best)
+    start = next(
+        index
+        for index, row in enumerate(raw_rows)
+        if clock < len(row) and _is_datetime_cell(row[clock])
+    )
+    if start == 0:
+        return None, raw_rows
+    candidate = raw_rows[start - 1]
+    named = any(any(char.isalpha() for char in cell) for cell in candidate)
+    dated = any(_is_datetime_cell(cell) for cell in candidate)
+    if named and not dated:
+        return candidate, raw_rows[start:]
+    return None, raw_rows[start:]
+
+
 def _find_columns(header: list[str] | None, rows: list[list[str]]) -> tuple[int, int | None, int]:
     """The clock column, its optional hour companion, and the value column."""
     width = max(len(row) for row in rows)
@@ -151,13 +197,15 @@ def _find_columns(header: list[str] | None, rows: list[list[str]]) -> tuple[int,
         for index, name in enumerate(folded):
             if any(key in name for key in TIME_KEYS) and "horodat" not in name:
                 time_col = index
-        candidates = [
-            index
-            for index, name in enumerate(folded)
-            if any(key in name for key in VALUE_KEYS) and index not in {date_col, time_col}
-        ]
-        if candidates:
-            value_col = candidates[0]
+        ranked: list[tuple[int, int]] = []
+        for index, name in enumerate(folded):
+            if index in {date_col, time_col}:
+                continue
+            rank = max((weight for key, weight in VALUE_KEYS.items() if key in name), default=0)
+            if rank > 0:
+                ranked.append((rank, index))
+        if ranked:
+            value_col = max(ranked, key=lambda entry: (entry[0], -entry[1]))[1]
 
     if date_col is None:
         scores = [
@@ -249,30 +297,33 @@ def parse_csv(
     """Read a consumption export into the study year's hourly grid."""
     if unit not in UNITS:
         raise ConsumptionError(f"Unité inconnue : {unit}")
+    text = text.lstrip("\ufeff")
+    if "\x00" in text[:400]:
+        # A UTF-16 export read as bytes: every second character is a NUL. Nothing here can rescue it,
+        # but the message should say so rather than "moins de trois valeurs".
+        raise ConsumptionError(
+            "Le fichier semble encodé en UTF-16 : enregistrez-le en UTF-8 ou en ISO-8859-1, ou "
+            "rouvrez-le depuis votre espace client."
+        )
     lines = [line for line in text.splitlines() if line.strip()]
     if len(lines) < 2:
         raise ConsumptionError("Le fichier ne contient pas assez de lignes.")
 
     delimiter = _sniff_delimiter(lines)
     raw_rows = [_cells(line, delimiter) for line in lines]
-    header: list[str] | None = None
     if has_header is None:
-        first = raw_rows[0]
-        has_header = not any(_is_datetime_cell(cell) for cell in first) and any(
-            any(char.isalpha() for char in cell) for cell in first
-        )
-    if has_header:
-        header = raw_rows[0]
-        rows = raw_rows[1:]
+        header, rows = _layout(raw_rows)
+    elif has_header:
+        header, rows = raw_rows[0], raw_rows[1:]
     else:
-        rows = raw_rows
+        header, rows = None, raw_rows
     if not rows:
         raise ConsumptionError("Le fichier ne contient aucune donnée.")
 
     date_col, time_col, value_col = _find_columns(header, rows)
     header_name = header[value_col] if header is not None and value_col < len(header) else ""
 
-    from api.solar.timeseries import parse_time_of_day, parse_timestamp
+    from api.solar.timeseries import parse_clock, parse_timestamp
 
     samples: list[tuple[datetime, float]] = []
     for row in rows:
@@ -282,9 +333,9 @@ def parse_csv(
         if timestamp is None:
             continue
         if time_col is not None and time_col < len(row):
-            hour = parse_time_of_day(row[time_col])
-            if hour is not None:
-                timestamp = timestamp.replace(hour=hour, minute=0, second=0)
+            clock = parse_clock(row[time_col])
+            if clock is not None:
+                timestamp = timestamp.replace(hour=clock[0], minute=clock[1], second=clock[2])
         value = _parse_number(row[value_col])
         if value is None:
             continue
@@ -346,11 +397,6 @@ def parse_csv(
         offset_hours=offset_hours,
     )
     values, exact_share = _year_from_buckets(buckets, year)
-    if exact_share < 0.95:
-        warnings.append(
-            "Certaines heures du fichier manquaient : elles ont été complétées par le profil moyen "
-            "des mêmes heures."
-        )
 
     first, last = steps[0][0], steps[-1][0]
     # Whole days covered, counted inclusively: an export from 00:30 on the 1st to 23:30 on the 2nd
@@ -368,6 +414,13 @@ def parse_csv(
         )
     else:
         target = observed_total
+        # Only a full-year export can have real holes; a shorter one is extrapolated, and calling
+        # its 364 absent days "missing hours" is noise on top of the warning that already says so.
+        if exact_share < 0.95:
+            warnings.append(
+                "Certaines heures du fichier manquaient : elles ont été complétées par le profil "
+                "moyen des mêmes heures."
+            )
 
     profile = _rescale(values, target)
     return ConsumptionProfile(
@@ -407,16 +460,30 @@ def _bucket_energy(
     for stamp, energy in steps:
         if energy <= 0:
             continue
-        midpoint = stamp - timedelta(minutes=step_minutes / 2.0)
-        moment = _standard_moment(midpoint, latitude, longitude, offset_hours)
         if step_minutes <= 60.5:
+            # The middle of the step decides its hour: a reading stamped at 00:30, or at the end of
+            # the half hour it covers, lands in hour 0 either way.
+            midpoint = stamp - timedelta(minutes=step_minutes / 2.0)
+            moment = _standard_moment(midpoint, latitude, longitude, offset_hours)
             key = (moment.month, moment.day, moment.hour)
             buckets[key] = buckets.get(key, 0.0) + energy
             continue
-        # A multi-hour step (a daily export): spread it with the daily shape over the hours it spans.
+        if step_minutes >= 1380.0:
+            # A daily export: the row is about the whole day it is dated, whichever end of the day
+            # its timestamp marks. Spread it over that day's 24 hours with the national shape.
+            day = _standard_moment(stamp, latitude, longitude, offset_hours)
+            for hour in range(24):
+                key = (day.month, day.day, hour)
+                buckets[key] = buckets.get(key, 0.0) + energy * DAILY_SHAPE[hour]
+            continue
+        # A multi-hour step (an odd resolution): spread it over the hours it spans.
+        end = _standard_moment(stamp, latitude, longitude, offset_hours)
+        start = _standard_moment(
+            stamp - timedelta(minutes=step_minutes), latitude, longitude, offset_hours
+        )
         hours: list[datetime] = []
-        cursor = moment.replace(minute=0, second=0)
-        while cursor <= _standard_moment(stamp, latitude, longitude, offset_hours):
+        cursor = min(start, end)
+        while cursor <= max(start, end):
             hours.append(cursor)
             cursor += timedelta(hours=1)
         if not hours:

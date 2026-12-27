@@ -42,7 +42,7 @@ _DATE_FORMATS = (
 )
 
 _OFFSET = re.compile(r"(?:([+-])(\d{2}):?(\d{2})|Z)$")
-_TIME_ONLY = re.compile(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?$")
+_TIME_ONLY = re.compile(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?$")
 
 
 def in_france(latitude: float, longitude: float) -> bool:
@@ -82,7 +82,9 @@ def parse_timestamp(text: str) -> datetime | None:
     match = _OFFSET.search(cleaned)
     offset: timezone | None = None
     body = cleaned
-    if match:
+    # A trailing `±HHMM` is only an offset after a time: `01-01-2026` ends with `-2026`, which the
+    # pattern happily reads as UTC-20:26 and turns every `dd-mm-yyyy` date into an unparseable one.
+    if match and ":" in cleaned[: match.start()]:
         sign, hours, minutes = match.groups()[:3]
         if hours is None:
             offset = UTC
@@ -100,13 +102,27 @@ def parse_timestamp(text: str) -> datetime | None:
     return None
 
 
-def parse_time_of_day(text: str) -> int | None:
-    """The hour of a `HH:MM[:SS]` cell, or `None` when it is not one."""
+def parse_clock(text: str) -> tuple[int, int, int] | None:
+    """The `HH:MM[:SS]` a clock cell holds, or `None` when it is not one.
+
+    Minutes matter: a half-hourly export carries two rows per hour, and collapsing them to the hour
+    both hides the real step from the parser and merges two different readings into one.
+    """
     match = _TIME_ONLY.match(text.strip().strip('"'))
     if match is None:
         return None
     hour = int(match.group(1))
-    return hour if 0 <= hour <= 23 else None
+    minute = int(match.group(2))
+    second = int(match.group(3) or 0)
+    if not (0 <= hour <= 23 and 0 <= minute <= 59 and 0 <= second <= 59):
+        return None
+    return hour, minute, second
+
+
+def parse_time_of_day(text: str) -> int | None:
+    """The hour of a `HH:MM[:SS]` cell, or `None` when it is not one."""
+    clock = parse_clock(text)
+    return clock[0] if clock is not None else None
 
 
 def utc_slot(timestamp: datetime, offset_hours: float, zone_offset_hours: float | None = None) -> datetime:
