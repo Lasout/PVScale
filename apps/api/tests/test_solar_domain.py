@@ -65,8 +65,10 @@ def test_the_tariff_grid_refuses_what_does_not_exist() -> None:
         tariffs.subscription_eur_per_year("base", 36)
     with pytest.raises(tariffs.TariffError):
         tariffs.subscription_eur_per_year("tempo", 3)
-    # Base survives only where a new subscriber can still buy it.
-    assert tariffs.option("base").kva_choices == (3, 6)
+    # A 12 kVA Base contract exists and is still billed, so its price must be readable: the study has
+    # to reproduce the bill the household actually pays.
+    assert tariffs.subscription_eur_per_year("base", 12) == 286.86
+    assert tariffs.option("base").kva_choices == (3, 6, 9, 12, 15)
 
 
 def test_a_custom_heures_creuses_window_must_have_eight_hours() -> None:
@@ -217,3 +219,100 @@ def test_a_reseda_half_hourly_curve_keeps_its_thirty_minute_step() -> None:
     assert profile.daily_kwh[0] / profile.daily_kwh[1] == pytest.approx(
         (2.542 + 2.592) / (2.606 + 2.618), rel=0.02
     )
+
+
+def test_two_pitches_are_weighted_by_their_share(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A two-pitch roof is the sum of its planes, never a single orientation pretending to be both."""
+    import asyncio
+
+    from api.solar import pvgis, study
+    from api.solar.models import (
+        ConsumptionSpec,
+        LocationSpec,
+        PlaneSpec,
+        PlantSpec,
+        SizingSpec,
+        StudyRequest,
+    )
+
+    def unavailable(**_: object) -> None:
+        raise pvgis.PvgisUnavailable("service fermé pour la maintenance")
+
+    monkeypatch.setattr(pvgis, "fetch_series", unavailable)
+
+    def run(planes: list[PlaneSpec]) -> object:
+        request = StudyRequest(
+            location=LocationSpec(latitude=45.76, longitude=4.84),
+            plant=PlantSpec(planes=planes),
+            consumption=ConsumptionSpec(mode="annual", annual_kwh=4000.0),
+            sizing=SizingSpec(kwc_min=3, kwc_max=3, kwc_step=1, battery_options=[0]),
+            year=YEAR,
+        )
+        return asyncio.run(study.run(request))
+
+    east = run([PlaneSpec(tilt_deg=30, azimuth_deg=-60)])
+    west = run([PlaneSpec(tilt_deg=30, azimuth_deg=60)])
+    both = run(
+        [
+            PlaneSpec(tilt_deg=30, azimuth_deg=-60, share=0.7, label="Est"),
+            PlaneSpec(tilt_deg=30, azimuth_deg=60, share=0.3, label="Ouest"),
+        ]
+    )
+
+    assert [plane.label for plane in both.source.planes] == ["Est", "Ouest"]
+    assert [plane.share for plane in both.source.planes] == [0.7, 0.3]
+    assert both.source.degraded is True
+    # The weighted mean of the two single-plane yields, which is what the aggregate must be.
+    expected = 0.7 * east.recommended.production_kwh + 0.3 * west.recommended.production_kwh
+    assert both.recommended.production_kwh == pytest.approx(expected, rel=1e-3)
+
+
+def test_pvgis_planes_are_summed_and_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With PVGIS answering, one request per plane, summed by share and reported per plane."""
+    import asyncio
+
+    from api.solar import pvgis, study
+    from api.solar.models import (
+        ConsumptionSpec,
+        LocationSpec,
+        PlaneSpec,
+        PlantSpec,
+        SizingSpec,
+        StudyRequest,
+    )
+
+    async def fake_fetch(**kwargs: object) -> pvgis.PvgisSeries:
+        azimuth = float(kwargs["azimuth"])
+        # A plane facing east yields 1 kWh/kWc/h, one facing west 3: half of each averages to 2.
+        power = 1.0 if azimuth < 0 else 3.0
+        return pvgis.PvgisSeries(
+            hourly_kwh_per_kwp=[power] * 8760,
+            hourly_temperature=[10.0] * 8760,
+            year=2021,
+            tilt=float(kwargs["tilt"] or 30),
+            azimuth=azimuth,
+            database="PVGIS-SARAH3",
+        )
+
+    monkeypatch.setattr(pvgis, "fetch_series", fake_fetch)
+
+    request = StudyRequest(
+        location=LocationSpec(latitude=45.76, longitude=4.84),
+        plant=PlantSpec(
+            planes=[
+                PlaneSpec(tilt_deg=30, azimuth_deg=-60, share=0.5, label="Est"),
+                PlaneSpec(tilt_deg=30, azimuth_deg=60, share=0.5, label="Ouest"),
+            ]
+        ),
+        consumption=ConsumptionSpec(mode="annual", annual_kwh=4000.0),
+        sizing=SizingSpec(kwc_min=2, kwc_max=2, kwc_step=1, battery_options=[0]),
+        year=YEAR,
+    )
+    result = asyncio.run(study.run(request))
+
+    assert result.source.provider == "pvgis"
+    assert result.source.database == "PVGIS-SARAH3"
+    assert result.source.degraded is False
+    assert [round(plane.annual_kwh_per_kwp) for plane in result.source.planes] == [8760, 26280]
+    # 2 kWc on an aggregate of 2 kWh/kWc/h, clipped by nothing: 2 × 2 × 8760.
+    assert result.recommended.production_kwh == pytest.approx(2 * 2.0 * 8760, rel=1e-3)

@@ -742,6 +742,164 @@
         "title": "MonthOut",
         "type": "object"
       },
+      "PlaneReport": {
+        "description": "What one plane contributed, so a multi-pitch roof can show its arithmetic.",
+        "properties": {
+          "annual_kwh_per_kwp": {
+            "title": "Annual Kwh Per Kwp",
+            "type": "number"
+          },
+          "azimuth_deg": {
+            "title": "Azimuth Deg",
+            "type": "number"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "optimal_angles": {
+            "default": false,
+            "title": "Optimal Angles",
+            "type": "boolean"
+          },
+          "share": {
+            "title": "Share",
+            "type": "number"
+          },
+          "tilt_deg": {
+            "title": "Tilt Deg",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tilt_deg",
+          "azimuth_deg",
+          "share",
+          "annual_kwh_per_kwp"
+        ],
+        "title": "PlaneReport",
+        "type": "object"
+      },
+      "PlaneSpec": {
+        "description": "One roof plane, for a roof that is not all in one piece.",
+        "properties": {
+          "azimuth_deg": {
+            "default": 0.0,
+            "description": "Orientation au sens PVGIS : 0 = sud, 90 = ouest, -90 = est, 180 = nord.",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Azimuth Deg",
+            "type": "number"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nom du pan, pour l'affichage.",
+            "title": "Label"
+          },
+          "share": {
+            "default": 1.0,
+            "description": "Part de la puissance install\u00e9e sur ce pan ; les parts sont normalis\u00e9es entre elles.",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Share",
+            "type": "number"
+          },
+          "tilt_deg": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 30.0,
+            "description": "Inclinaison des panneaux depuis l'horizontale. `null` laisse PVGIS choisir l'optimum.",
+            "title": "Tilt Deg"
+          }
+        },
+        "title": "PlaneSpec",
+        "type": "object"
+      },
+      "PlantSpec": {
+        "description": "The array itself, whatever the number of roof planes: two pitches add their production.",
+        "properties": {
+          "inverter_kw": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.5,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Puissance de l'onduleur : \u00e9cr\u00eate la production.",
+            "title": "Inverter Kw"
+          },
+          "mounting": {
+            "default": "free",
+            "description": "`free` : panneaux sur support ventil\u00e9 (le cas d'une pose en surimposition, et celui des tables PVGIS publi\u00e9es). `building` : int\u00e9gr\u00e9 au b\u00e2ti, plus chaud, donc moins productif.",
+            "enum": [
+              "building",
+              "free"
+            ],
+            "title": "Mounting",
+            "type": "string"
+          },
+          "planes": {
+            "description": "Un pan par inclinaison et orientation. Leur production s'additionne.",
+            "items": {
+              "$ref": "#/components/schemas/PlaneSpec"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Planes",
+            "type": "array"
+          },
+          "system_losses_pct": {
+            "default": 14.0,
+            "description": "Pertes syst\u00e8me PVGIS.",
+            "maximum": 45.0,
+            "minimum": 0.0,
+            "title": "System Losses Pct",
+            "type": "number"
+          },
+          "usable_area_m2": {
+            "anyOf": [
+              {
+                "maximum": 2000.0,
+                "minimum": 2.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Surface de toiture disponible, pour borner la puissance.",
+            "title": "Usable Area M2"
+          }
+        },
+        "title": "PlantSpec",
+        "type": "object"
+      },
       "ProductionPreview": {
         "properties": {
           "annual_kwh_per_kwp": {
@@ -782,8 +940,8 @@
           "location": {
             "$ref": "#/components/schemas/LocationSpec"
           },
-          "roof": {
-            "$ref": "#/components/schemas/RoofSpec"
+          "plant": {
+            "$ref": "#/components/schemas/PlantSpec"
           },
           "year": {
             "anyOf": [
@@ -834,81 +992,6 @@
           }
         },
         "title": "ProfileOptions",
-        "type": "object"
-      },
-      "RoofSpec": {
-        "properties": {
-          "azimuth_deg": {
-            "default": 0.0,
-            "description": "Orientation au sens PVGIS : 0 = sud, 90 = ouest, -90 = est, 180 = nord.",
-            "maximum": 180.0,
-            "minimum": -180.0,
-            "title": "Azimuth Deg",
-            "type": "number"
-          },
-          "inverter_kw": {
-            "anyOf": [
-              {
-                "maximum": 100.0,
-                "minimum": 0.5,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Puissance de l'onduleur : \u00e9cr\u00eate la production.",
-            "title": "Inverter Kw"
-          },
-          "mounting": {
-            "default": "free",
-            "description": "`free` : panneaux sur support ventil\u00e9 (le cas d'une pose en surimposition, et celui des tables PVGIS publi\u00e9es). `building` : int\u00e9gr\u00e9 au b\u00e2ti, plus chaud, donc moins productif.",
-            "enum": [
-              "building",
-              "free"
-            ],
-            "title": "Mounting",
-            "type": "string"
-          },
-          "system_losses_pct": {
-            "default": 14.0,
-            "description": "Pertes syst\u00e8me PVGIS.",
-            "maximum": 45.0,
-            "minimum": 0.0,
-            "title": "System Losses Pct",
-            "type": "number"
-          },
-          "tilt_deg": {
-            "anyOf": [
-              {
-                "maximum": 90.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": 30.0,
-            "description": "Inclinaison des panneaux depuis l'horizontale. `null` laisse PVGIS choisir l'optimum.",
-            "title": "Tilt Deg"
-          },
-          "usable_area_m2": {
-            "anyOf": [
-              {
-                "maximum": 2000.0,
-                "minimum": 2.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Surface de toiture disponible, pour borner la puissance.",
-            "title": "Usable Area M2"
-          }
-        },
-        "title": "RoofSpec",
         "type": "object"
       },
       "ScenarioOut": {
@@ -1088,10 +1171,6 @@
       },
       "SourceInfo": {
         "properties": {
-          "azimuth_deg": {
-            "title": "Azimuth Deg",
-            "type": "number"
-          },
           "database": {
             "anyOf": [
               {
@@ -1119,6 +1198,13 @@
             ],
             "title": "Note"
           },
+          "planes": {
+            "items": {
+              "$ref": "#/components/schemas/PlaneReport"
+            },
+            "title": "Planes",
+            "type": "array"
+          },
           "provider": {
             "enum": [
               "pvgis",
@@ -1139,10 +1225,6 @@
             "description": "Pourquoi l'estimation locale a remplac\u00e9 PVGIS.",
             "title": "Reason"
           },
-          "tilt_deg": {
-            "title": "Tilt Deg",
-            "type": "number"
-          },
           "year": {
             "title": "Year",
             "type": "integer"
@@ -1150,9 +1232,7 @@
         },
         "required": [
           "provider",
-          "year",
-          "tilt_deg",
-          "azimuth_deg"
+          "year"
         ],
         "title": "SourceInfo",
         "type": "object"
@@ -1171,8 +1251,8 @@
           "location": {
             "$ref": "#/components/schemas/LocationSpec"
           },
-          "roof": {
-            "$ref": "#/components/schemas/RoofSpec"
+          "plant": {
+            "$ref": "#/components/schemas/PlantSpec"
           },
           "sizing": {
             "$ref": "#/components/schemas/SizingSpec"

@@ -86,15 +86,13 @@ class Option:
 BASE = Option(
     id="base",
     label="Tarif Bleu — option Base",
-    description="Un prix unique du kWh. L'option est en extinction : elle n'est plus proposée à un "
-    "nouveau raccordement au-delà de 6 kVA (les 9 à 36 kVA ne sont maintenus qu'aux compteurs "
-    "incompatibles).",
+    description="Un prix unique du kWh. L'option est en extinction : plus proposée au-delà de "
+    "6 kVA à un nouveau raccordement, mais toujours facturée aux compteurs qui la conservent "
+    "jusqu'à 36 kVA — c'est pourquoi ces puissances restent proposées ici.",
     energy={"3-6": {"flat": 0.2001}, "9-15": {"flat": 0.1985}},
     subscription={3: 145.76, 6: 190.81, 9: 239.84, 12: 286.86, 15: 330.57},
     hc_fixed=False,
-    # 9 to 15 kVA still have a published price for customers who keep them, but the comparison is
-    # drawn for a new subscription, so only what a new customer can actually buy is offered.
-    kva_choices=(3, 6),
+    kva_choices=(3, 6, 9, 12, 15),
 )
 
 HPHC = Option(

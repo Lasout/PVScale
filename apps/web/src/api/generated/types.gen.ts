@@ -437,6 +437,108 @@ export type MonthOut = {
 };
 
 /**
+ * PlaneReport
+ *
+ * What one plane contributed, so a multi-pitch roof can show its arithmetic.
+ */
+export type PlaneReport = {
+    /**
+     * Annual Kwh Per Kwp
+     */
+    annual_kwh_per_kwp: number;
+    /**
+     * Azimuth Deg
+     */
+    azimuth_deg: number;
+    /**
+     * Label
+     */
+    label?: string | null;
+    /**
+     * Optimal Angles
+     */
+    optimal_angles?: boolean;
+    /**
+     * Share
+     */
+    share: number;
+    /**
+     * Tilt Deg
+     */
+    tilt_deg: number;
+};
+
+/**
+ * PlaneSpec
+ *
+ * One roof plane, for a roof that is not all in one piece.
+ */
+export type PlaneSpec = {
+    /**
+     * Azimuth Deg
+     *
+     * Orientation au sens PVGIS : 0 = sud, 90 = ouest, -90 = est, 180 = nord.
+     */
+    azimuth_deg?: number;
+    /**
+     * Label
+     *
+     * Nom du pan, pour l'affichage.
+     */
+    label?: string | null;
+    /**
+     * Share
+     *
+     * Part de la puissance installée sur ce pan ; les parts sont normalisées entre elles.
+     */
+    share?: number;
+    /**
+     * Tilt Deg
+     *
+     * Inclinaison des panneaux depuis l'horizontale. `null` laisse PVGIS choisir l'optimum.
+     */
+    tilt_deg?: number | null;
+};
+
+/**
+ * PlantSpec
+ *
+ * The array itself, whatever the number of roof planes: two pitches add their production.
+ */
+export type PlantSpec = {
+    /**
+     * Inverter Kw
+     *
+     * Puissance de l'onduleur : écrête la production.
+     */
+    inverter_kw?: number | null;
+    /**
+     * Mounting
+     *
+     * `free` : panneaux sur support ventilé (le cas d'une pose en surimposition, et celui des tables PVGIS publiées). `building` : intégré au bâti, plus chaud, donc moins productif.
+     */
+    mounting?: 'building' | 'free';
+    /**
+     * Planes
+     *
+     * Un pan par inclinaison et orientation. Leur production s'additionne.
+     */
+    planes?: Array<PlaneSpec>;
+    /**
+     * System Losses Pct
+     *
+     * Pertes système PVGIS.
+     */
+    system_losses_pct?: number;
+    /**
+     * Usable Area M2
+     *
+     * Surface de toiture disponible, pour borner la puissance.
+     */
+    usable_area_m2?: number | null;
+};
+
+/**
  * ProductionPreview
  */
 export type ProductionPreview = {
@@ -464,7 +566,7 @@ export type ProductionPreview = {
  */
 export type ProductionRequest = {
     location: LocationSpec;
-    roof?: RoofSpec;
+    plant?: PlantSpec;
     /**
      * Year
      */
@@ -497,48 +599,6 @@ export type ProfileOptions = {
      * Présence en journée en semaine.
      */
     work_from_home?: boolean;
-};
-
-/**
- * RoofSpec
- */
-export type RoofSpec = {
-    /**
-     * Azimuth Deg
-     *
-     * Orientation au sens PVGIS : 0 = sud, 90 = ouest, -90 = est, 180 = nord.
-     */
-    azimuth_deg?: number;
-    /**
-     * Inverter Kw
-     *
-     * Puissance de l'onduleur : écrête la production.
-     */
-    inverter_kw?: number | null;
-    /**
-     * Mounting
-     *
-     * `free` : panneaux sur support ventilé (le cas d'une pose en surimposition, et celui des tables PVGIS publiées). `building` : intégré au bâti, plus chaud, donc moins productif.
-     */
-    mounting?: 'building' | 'free';
-    /**
-     * System Losses Pct
-     *
-     * Pertes système PVGIS.
-     */
-    system_losses_pct?: number;
-    /**
-     * Tilt Deg
-     *
-     * Inclinaison des panneaux depuis l'horizontale. `null` laisse PVGIS choisir l'optimum.
-     */
-    tilt_deg?: number | null;
-    /**
-     * Usable Area M2
-     *
-     * Surface de toiture disponible, pour borner la puissance.
-     */
-    usable_area_m2?: number | null;
 };
 
 /**
@@ -671,10 +731,6 @@ export type SizingSpec = {
  */
 export type SourceInfo = {
     /**
-     * Azimuth Deg
-     */
-    azimuth_deg: number;
-    /**
      * Database
      */
     database?: string | null;
@@ -687,6 +743,10 @@ export type SourceInfo = {
      */
     note?: string | null;
     /**
+     * Planes
+     */
+    planes?: Array<PlaneReport>;
+    /**
      * Provider
      */
     provider: 'pvgis' | 'estimation';
@@ -696,10 +756,6 @@ export type SourceInfo = {
      * Pourquoi l'estimation locale a remplacé PVGIS.
      */
     reason?: string | null;
-    /**
-     * Tilt Deg
-     */
-    tilt_deg: number;
     /**
      * Year
      */
@@ -714,7 +770,7 @@ export type StudyRequest = {
     consumption?: ConsumptionSpec;
     cost?: CostSpec;
     location: LocationSpec;
-    roof?: RoofSpec;
+    plant?: PlantSpec;
     sizing?: SizingSpec;
     tariff?: TariffSpec;
     /**

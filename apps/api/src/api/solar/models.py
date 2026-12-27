@@ -24,7 +24,9 @@ class LocationSpec(BaseModel):
     label: str | None = Field(default=None, description="Adresse ou ville, pour l'affichage.")
 
 
-class RoofSpec(BaseModel):
+class PlaneSpec(BaseModel):
+    """One roof plane, for a roof that is not all in one piece."""
+
     tilt_deg: float | None = Field(
         default=30.0,
         ge=0.0,
@@ -36,6 +38,24 @@ class RoofSpec(BaseModel):
         ge=-180.0,
         le=180.0,
         description="Orientation au sens PVGIS : 0 = sud, 90 = ouest, -90 = est, 180 = nord.",
+    )
+    share: float = Field(
+        default=1.0,
+        ge=0.0,
+        le=1.0,
+        description="Part de la puissance installée sur ce pan ; les parts sont normalisées entre elles.",
+    )
+    label: str | None = Field(default=None, description="Nom du pan, pour l'affichage.")
+
+
+class PlantSpec(BaseModel):
+    """The array itself, whatever the number of roof planes: two pitches add their production."""
+
+    planes: list[PlaneSpec] = Field(
+        default_factory=lambda: [PlaneSpec()],
+        min_length=1,
+        max_length=6,
+        description="Un pan par inclinaison et orientation. Leur production s'additionne.",
     )
     system_losses_pct: float = Field(default=14.0, ge=0.0, le=45.0, description="Pertes système PVGIS.")
     mounting: Literal["building", "free"] = Field(
@@ -139,7 +159,7 @@ class SizingSpec(BaseModel):
 
 class StudyRequest(BaseModel):
     location: LocationSpec
-    roof: RoofSpec = Field(default_factory=RoofSpec)
+    plant: PlantSpec = Field(default_factory=PlantSpec)
     consumption: ConsumptionSpec = Field(default_factory=ConsumptionSpec)
     tariff: TariffSpec = Field(default_factory=TariffSpec)
     cost: CostSpec = Field(default_factory=CostSpec)
@@ -150,12 +170,22 @@ class StudyRequest(BaseModel):
     )
 
 
+class PlaneReport(BaseModel):
+    """What one plane contributed, so a multi-pitch roof can show its arithmetic."""
+
+    label: str | None = None
+    tilt_deg: float
+    azimuth_deg: float
+    share: float
+    annual_kwh_per_kwp: float
+    optimal_angles: bool = False
+
+
 class SourceInfo(BaseModel):
     provider: Literal["pvgis", "estimation"]
     database: str | None = None
     year: int
-    tilt_deg: float
-    azimuth_deg: float
+    planes: list[PlaneReport] = Field(default_factory=list)
     degraded: bool = False
     reason: str | None = Field(default=None, description="Pourquoi l'estimation locale a remplacé PVGIS.")
     note: str | None = None
@@ -297,7 +327,7 @@ class StudyResponse(BaseModel):
 
 class ProductionRequest(BaseModel):
     location: LocationSpec
-    roof: RoofSpec = Field(default_factory=RoofSpec)
+    plant: PlantSpec = Field(default_factory=PlantSpec)
     year: int | None = Field(default=None, ge=2005, le=2023)
 
 

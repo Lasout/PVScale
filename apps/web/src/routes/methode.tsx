@@ -8,7 +8,7 @@ import { Callout, Card, Chip, SectionTitle } from "@/components/ui";
 const STEPS = [
   {
     title: "La production, heure par heure",
-    body: "PVGIS 5.3 (Commission européenne) renvoie une année complète de puissance horaire pour 1 kWc dans le plan de votre toiture — base SARAH3 en Europe, ERA5 ailleurs. Chaque valeur est une puissance moyenne sur l'heure, que le calcul convertit en kWh. Une seule requête suffit : la production est linéaire en puissance installée, donc 3 kWc valent trois fois la série de 1 kWc.",
+    body: "PVGIS 5.3 (Commission européenne) renvoie une année complète de puissance horaire pour 1 kWc dans le plan de votre toiture — base SARAH3 en Europe, ERA5 ailleurs. Chaque valeur est une puissance moyenne sur l'heure, que le calcul convertit en kWh. Une seule requête suffit : la production est linéaire en puissance installée, donc 3 kWc valent trois fois la série de 1 kWc. Un toit à plusieurs pans envoie une requête par pan, puis additionne les séries au prorata de la puissance posée sur chacune : un pan est et un pan ouest ne produisent pas aux mêmes heures, et leur somme ne ressemble à aucun des deux.",
   },
   {
     title: "La consommation, ramenée à la même année",

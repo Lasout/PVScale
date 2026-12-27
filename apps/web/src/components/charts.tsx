@@ -24,6 +24,7 @@ import {
 const AMBER_300 = "#fcd34d";
 const AMBER_400 = "#fbbf24";
 const ORANGE_500 = "#f97316";
+const SLATE_300 = "#cbd5e1";
 const SLATE_400 = "#94a3b8";
 const SLATE_500 = "#64748b";
 const SLATE_700 = "#334155";
@@ -54,6 +55,9 @@ const HOURS_OF_DAY = 23;
 /** Keeps a ratio inside 0-1 so a mismatched input never draws outside its bar. */
 const clamp01 = (value: number): number =>
   Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+
+/** A kWh figure a stack can add up: anything negative or not a number reads as zero. */
+const nonNegative = (value: number): number => (Number.isFinite(value) && value > 0 ? value : 0);
 
 /** The smallest round step at or above `raw`: 1, 2, 5 times a power of ten. */
 const niceStep = (raw: number): number => {
@@ -118,6 +122,133 @@ const areaPath = (points: readonly Point[], baseline: number): string => {
   }
 
   return `${linePath(points)} L${last[0].toFixed(2)} ${baseline.toFixed(2)} L${first[0].toFixed(2)} ${baseline.toFixed(2)} Z`;
+};
+
+/**
+ * The `C` commands of a monotone cubic curve through the points, without their leading moveto, so a
+ * caller can close the curve into an area or join it to another one. Monotone cubic interpolation
+ * (Fritsch–Carlson) passes through every point and stays within the range of its two neighbours,
+ * which is what keeps a stack of monthly kWh values from dipping below zero between two months, as a
+ * plain cardinal spline does. Returns `""` below two points.
+ */
+const smoothCommands = (points: readonly Point[]): string => {
+  const count = points.length;
+
+  if (count < 2) {
+    return "";
+  }
+
+  const slopes: number[] = [];
+
+  for (let index = 0; index < count - 1; index += 1) {
+    const from = points[index];
+    const to = points[index + 1];
+
+    if (from === undefined || to === undefined) {
+      return "";
+    }
+
+    const span = to[0] - from[0];
+    slopes.push(span === 0 ? 0 : (to[1] - from[1]) / span);
+  }
+
+  // One tangent per point: the average of the two slopes around it, flat on an extremum.
+  const tangents: number[] = new Array<number>(count).fill(0);
+  const leading = slopes[0] ?? 0;
+  tangents[0] = leading;
+  tangents[count - 1] = slopes[count - 2] ?? leading;
+
+  for (let index = 1; index < count - 1; index += 1) {
+    const before = slopes[index - 1] ?? 0;
+    const after = slopes[index] ?? 0;
+    tangents[index] = before * after <= 0 ? 0 : (before + after) / 2;
+  }
+
+  // The limiter keeps every pair of tangents inside the circle of radius 3 that the monotonicity
+  // condition allows, shortening the ones that would make a segment overshoot its own endpoints.
+  for (let index = 0; index < count - 1; index += 1) {
+    const slope = slopes[index] ?? 0;
+    const start = tangents[index] ?? 0;
+    const end = tangents[index + 1] ?? 0;
+
+    if (slope === 0) {
+      tangents[index] = 0;
+      tangents[index + 1] = 0;
+      continue;
+    }
+
+    const startRatio = start / slope;
+    const endRatio = end / slope;
+    const magnitude = startRatio * startRatio + endRatio * endRatio;
+
+    if (magnitude > 9) {
+      const scale = 3 / Math.sqrt(magnitude);
+      tangents[index] = scale * startRatio * slope;
+      tangents[index + 1] = scale * endRatio * slope;
+    }
+  }
+
+  const commands: string[] = [];
+
+  for (let index = 0; index < count - 1; index += 1) {
+    const from = points[index];
+    const to = points[index + 1];
+
+    if (from === undefined || to === undefined) {
+      continue;
+    }
+
+    const third = (to[0] - from[0]) / 3;
+    const start = tangents[index] ?? 0;
+    const end = tangents[index + 1] ?? 0;
+
+    commands.push(
+      `C${(from[0] + third).toFixed(2)} ${(from[1] + start * third).toFixed(2)} ${(to[0] - third).toFixed(2)} ${(to[1] - end * third).toFixed(2)} ${to[0].toFixed(2)} ${to[1].toFixed(2)}`,
+    );
+  }
+
+  return commands.join(" ");
+};
+
+/** A smooth open path through the points; `""` below two points, so no empty `d` is drawn. */
+const smoothLinePath = (points: readonly Point[]): string => {
+  const first = points[0];
+  const commands = smoothCommands(points);
+
+  if (first === undefined || commands === "") {
+    return "";
+  }
+
+  return `M${first[0].toFixed(2)} ${first[1].toFixed(2)} ${commands}`;
+};
+
+/** A smooth area under the curve, closed down to `baseline`. */
+const smoothAreaPath = (points: readonly Point[], baseline: number): string => {
+  const first = points[0];
+  const last = points[points.length - 1];
+  const curve = smoothLinePath(points);
+
+  if (first === undefined || last === undefined || curve === "") {
+    return "";
+  }
+
+  return `${curve} L${last[0].toFixed(2)} ${baseline.toFixed(2)} L${first[0].toFixed(2)} ${baseline.toFixed(2)} Z`;
+};
+
+/**
+ * The smooth band between two stacks that share their x positions: forward along `top`, then back
+ * along `bottom`, which is what fills the "given away" sliver of the annual overview.
+ */
+const smoothBandPath = (top: readonly Point[], bottom: readonly Point[]): string => {
+  const lastBottom = bottom[bottom.length - 1];
+  const curve = smoothLinePath(top);
+  const back = smoothCommands([...bottom].reverse());
+
+  if (lastBottom === undefined || curve === "" || back === "") {
+    return "";
+  }
+
+  return `${curve} L${lastBottom[0].toFixed(2)} ${lastBottom[1].toFixed(2)} ${back} Z`;
 };
 
 /** A gradient id that is unique per component instance and safe inside `url(#…)`. */
@@ -395,6 +526,212 @@ export const DayProfile = (props: {
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
         {DAY_LEGEND.map((item) => (
+          <span key={item.label} className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className={`block ${item.swatch}`} />
+            {item.label}
+          </span>
+        ))}
+      </div>
+
+      {props.caption === undefined ? null : (
+        <p className="text-[12px] leading-snug text-slate-400">{props.caption}</p>
+      )}
+    </div>
+  );
+};
+
+/** One month of the annual flow: what the array produced, kept and gave away, and what was used. */
+export type MonthFlow = {
+  readonly production: number;
+  readonly selfConsumed: number;
+  readonly injected: number;
+  readonly consumption: number;
+};
+
+/** The legend of the annual overview, under the plot. */
+const YEAR_LEGEND = [
+  {
+    label: "Autoconsommée",
+    swatch: "h-1 w-5 rounded-full bg-linear-to-r from-amber-300 to-orange-500",
+  },
+  { label: "Injectée", swatch: "h-1 w-5 rounded-full bg-rose-400/35" },
+  { label: "Consommation", swatch: "h-0 w-5 border-t-2 border-dashed border-slate-300/60" },
+] as const;
+
+/**
+ * The headline visual of the year: what the array keeps stacked under what it gives away, against a
+ * dashed load curve. Two smooth stacked areas rather than bars, so the eye reads the shape of the
+ * year first and the monthly split second.
+ */
+export const YearOverview = (props: {
+  readonly data: readonly MonthFlow[];
+  readonly height?: number;
+  readonly caption?: string;
+}): ReactElement => {
+  const height = props.height ?? 300;
+  const padding = { top: 16, right: 14, bottom: 26, left: 66 };
+  const plotWidth = CHART_WIDTH - padding.left - padding.right;
+  const plotHeight = height - padding.top - padding.bottom;
+  const baseline = padding.top + plotHeight;
+  const data = props.data;
+
+  // An empty year still gets its twelve month labels, so the frame never looks broken.
+  const slotCount = data.length === 0 ? MONTHS_PER_YEAR : data.length;
+  const lastSlot = Math.max(1, slotCount - 1);
+  const xOfSlot = (index: number): number =>
+    slotCount === 1 ? padding.left + plotWidth / 2 : padding.left + (index / lastSlot) * plotWidth;
+
+  // The stack, not a single series, is what the axis has to fit.
+  const peak = data.reduce(
+    (max, point) =>
+      Math.max(
+        max,
+        nonNegative(point.selfConsumed) + nonNegative(point.injected),
+        nonNegative(point.consumption),
+      ),
+    0,
+  );
+  const axis = buildAxis(peak, 3);
+  const yOf = (value: number): number => padding.top + plotHeight * (1 - clamp01(value / axis.top));
+
+  const kept = data.map(
+    (point, index): Point => [xOfSlot(index), yOf(nonNegative(point.selfConsumed))],
+  );
+  const stacked = data.map(
+    (point, index): Point => [
+      xOfSlot(index),
+      yOf(nonNegative(point.selfConsumed) + nonNegative(point.injected)),
+    ],
+  );
+  const load = data.map(
+    (point, index): Point => [xOfSlot(index), yOf(nonNegative(point.consumption))],
+  );
+
+  const totals = data.reduce(
+    (sum, point) => ({
+      production: sum.production + nonNegative(point.production),
+      selfConsumed: sum.selfConsumed + nonNegative(point.selfConsumed),
+      consumption: sum.consumption + nonNegative(point.consumption),
+    }),
+    { production: 0, selfConsumed: 0, consumption: 0 },
+  );
+
+  const chartId = useChartId("year");
+  const solarId = `${chartId}-solar`;
+  const hatchId = `${chartId}-hatch`;
+  // `formatKwh` keeps a decimal below 100; a total of nothing reads better as "0 kWh".
+  const annual = (value: number): string => formatKwh(value, value === 0 ? 0 : undefined);
+  const title = `Production ${annual(totals.production)}, dont ${annual(
+    totals.selfConsumed,
+  )} autoconsommés, consommation ${annual(totals.consumption)}`;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <svg {...frameProps(title, height)}>
+        <title>{title}</title>
+        <defs>
+          <linearGradient id={solarId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={AMBER_300} stopOpacity={0.85} />
+            <stop offset="55%" stopColor={AMBER_400} stopOpacity={0.45} />
+            <stop offset="100%" stopColor={ORANGE_500} stopOpacity={0.1} />
+          </linearGradient>
+          {/* A fine diagonal hatch: the part of the sun that leaves the roof. */}
+          <pattern
+            id={hatchId}
+            width="6"
+            height="6"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <rect width="6" height="6" fill={alpha(ROSE_400, 0.12)} />
+            <line x1="0" y1="0" x2="0" y2="6" stroke={alpha(ROSE_400, 0.5)} strokeWidth="1.4" />
+          </pattern>
+        </defs>
+
+        {axis.ticks.map((tick) => {
+          const y = yOf(tick);
+
+          return (
+            <g key={tick}>
+              <line
+                x1={padding.left}
+                x2={padding.left + plotWidth}
+                y1={y}
+                y2={y}
+                stroke={GRID_STROKE}
+                strokeWidth={1}
+              />
+              <text
+                x={padding.left - 10}
+                y={y + 4}
+                textAnchor="end"
+                fontSize={AXIS_FONT}
+                fill={AXIS_TEXT}
+              >
+                {formatKwhAxis(tick)}
+              </text>
+            </g>
+          );
+        })}
+
+        {data.length > 1 ? (
+          <>
+            <path d={smoothAreaPath(kept, baseline)} fill={`url(#${solarId})`} />
+            <path d={smoothBandPath(stacked, kept)} fill={`url(#${hatchId})`} />
+            <path
+              d={smoothLinePath(stacked)}
+              fill="none"
+              stroke={alpha(ROSE_400, 0.55)}
+              strokeWidth={1.2}
+            />
+            <path
+              d={smoothLinePath(load)}
+              fill="none"
+              stroke={alpha(SLATE_300, 0.5)}
+              strokeWidth={1.4}
+              strokeDasharray="5 5"
+              strokeLinecap="round"
+            />
+          </>
+        ) : null}
+
+        {load.map(([x, y], index) => (
+          <circle
+            key={index}
+            cx={x}
+            cy={y}
+            r={2.4}
+            fill={PANEL_BACKGROUND}
+            stroke={alpha(SLATE_300, 0.65)}
+            strokeWidth={1.2}
+          />
+        ))}
+
+        {Array.from({ length: slotCount }, (_unused, index) => (
+          <text
+            key={index}
+            x={xOfSlot(index)}
+            y={height - 9}
+            textAnchor={index === 0 ? "start" : index === lastSlot ? "end" : "middle"}
+            fontSize={LABEL_FONT}
+            fill={AXIS_TEXT}
+          >
+            {monthShort(index + 1)}
+          </text>
+        ))}
+
+        <line
+          x1={padding.left}
+          x2={padding.left + plotWidth}
+          y1={baseline}
+          y2={baseline}
+          stroke={alpha(SLATE_400, 0.35)}
+          strokeWidth={1}
+        />
+      </svg>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
+        {YEAR_LEGEND.map((item) => (
           <span key={item.label} className="inline-flex items-center gap-1.5">
             <span aria-hidden="true" className={`block ${item.swatch}`} />
             {item.label}

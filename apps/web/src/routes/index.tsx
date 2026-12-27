@@ -77,15 +77,35 @@ const CRITERIA = [
   { value: "payback", label: "Retour", hint: "le remboursement le plus rapide" },
 ] as const;
 
-const previewQuery = (site: Site, tilt: number, azimuth: number, year: number) =>
+/** One roof plane as the form holds it: degrees, and a share in whole percent. */
+interface Plane {
+  readonly tilt: number;
+  readonly azimuth: number;
+  readonly share: number;
+}
+
+const FIRST_PLANE: Plane = { tilt: 30, azimuth: 0, share: 100 };
+
+const toPlaneSpec = (plane: Plane, index: number) => ({
+  tilt_deg: plane.tilt,
+  azimuth_deg: plane.azimuth,
+  share: plane.share / 100,
+  label: `Pan ${index + 1}`,
+});
+
+const previewQuery = (site: Site, planes: readonly Plane[], year: number) =>
   queryOptions({
-    queryKey: ["preview", site.latitude, site.longitude, tilt, azimuth, year],
+    queryKey: ["preview", site.latitude, site.longitude, planes, year],
     queryFn: async () =>
       unwrap(
         studyPreview({
           body: {
             location: { latitude: site.latitude, longitude: site.longitude, label: site.label },
-            roof: { tilt_deg: tilt, azimuth_deg: azimuth, system_losses_pct: 14, mounting: "free" },
+            plant: {
+              planes: planes.map((plane, index) => toPlaneSpec(plane, index)),
+              system_losses_pct: 14,
+              mounting: "free",
+            },
             year,
           },
           throwOnError: true,
@@ -161,8 +181,7 @@ const Header = ({ catalog }: { readonly catalog: Catalog | undefined }) => (
 
 const StudyPage = () => {
   const [site, setSite] = useState<Site>(DEFAULT_SITE);
-  const [tilt, setTilt] = useState(30);
-  const [azimuth, setAzimuth] = useState(0);
+  const [planes, setPlanes] = useState<readonly Plane[]>([FIRST_PLANE]);
 
   const [mode, setMode] = useState<ConsumptionMode>("profile");
   const [annualKwh, setAnnualKwh] = useState(4500);
@@ -194,7 +213,7 @@ const StudyPage = () => {
 
   const year = 2021;
   const catalog = useQuery(tariffsQuery);
-  const preview = useQuery(previewQuery(site, tilt, azimuth, year));
+  const preview = useQuery(previewQuery(site, planes, year));
 
   const analyse = useMutation({
     mutationFn: async (text: string) =>
@@ -213,6 +232,11 @@ const StudyPage = () => {
     onSuccess: (result) => {
       setCsvReport(result);
       setCsvError(null);
+      // The field follows what the file says, so the figure the user reads is the one the study
+      // will use. A total they typed themselves before dropping the file is theirs to keep.
+      if (!annualEdited) {
+        setAnnualKwh(Math.round(result.consumption.annual_kwh));
+      }
     },
     onError: (error: Error) => {
       setCsvReport(null);
@@ -247,6 +271,60 @@ const StudyPage = () => {
     }
   };
 
+  /** Splits 100 % evenly across the planes, keeping whole percents. */
+  const equalShares = (current: readonly Plane[]): readonly Plane[] => {
+    const each = Math.floor(100 / current.length);
+    let leftover = 100 - each * current.length;
+
+    return current.map((plane) => {
+      const bonus = leftover > 0 ? 1 : 0;
+      leftover -= bonus;
+
+      return { ...plane, share: each + bonus };
+    });
+  };
+
+  const addPlane = () => {
+    setPlanes((current) =>
+      current.length >= 4
+        ? current
+        : equalShares([...current, { tilt: 30, azimuth: 45, share: 0 }])
+    );
+  };
+
+  const removePlane = (index: number) => {
+    setPlanes((current) =>
+      current.length <= 1 ? current : equalShares(current.filter((_, position) => position !== index))
+    );
+  };
+
+  const updatePlane = (index: number, patch: Partial<Plane>) => {
+    setPlanes((current) =>
+      current.map((plane, position) => (position === index ? { ...plane, ...patch } : plane))
+    );
+  };
+
+  const setShare = (index: number, share: number) => {
+    setPlanes((current) => {
+      if (current.length < 2) {
+        return current;
+      }
+      const clamped = Math.max(5, Math.min(95, Math.round(share)));
+      const each = Math.floor((100 - clamped) / (current.length - 1));
+      let leftover = 100 - clamped - each * (current.length - 1);
+
+      return current.map((plane, position) => {
+        if (position === index) {
+          return { ...plane, share: clamped };
+        }
+        const bonus = leftover > 0 ? 1 : 0;
+        leftover -= bonus;
+
+        return { ...plane, share: each + bonus };
+      });
+    });
+  };
+
   const submit = () => {
     const consumption: ConsumptionSpec = {
       mode,
@@ -269,9 +347,8 @@ const StudyPage = () => {
     };
     run.mutate({
       location: { latitude: site.latitude, longitude: site.longitude, label: site.label },
-      roof: {
-        tilt_deg: tilt,
-        azimuth_deg: azimuth,
+      plant: {
+        planes: planes.map((plane, index) => toPlaneSpec(plane, index)),
         system_losses_pct: 14,
         mounting: "free",
         inverter_kw: null,
@@ -337,29 +414,89 @@ const StudyPage = () => {
           <div className="flex flex-col gap-5">
             <Card as="section">
               <SectionTitle
-                eyebrow="1 · Localisation"
+                eyebrow="1 · Localisation et pans"
                 title="Où sera l'installation"
-                hint="La position décide de l'ensoleillement ; l'inclinaison et l'orientation, de ce qu'on en capte."
+                hint="La position décide de l'ensoleillement ; l'inclinaison et l'orientation de chaque pan, de ce qu'on en capte."
+                right={
+                  planes.length >= 4 ? null : (
+                    <Button variant="ghost" onClick={addPlane}>
+                      + Un pan
+                    </Button>
+                  )
+                }
               />
               <div className="mt-5 flex flex-col gap-5">
                 <LocationPicker site={site} onChange={setSite} />
-                <Field
-                  label="Inclinaison"
-                  htmlFor="tilt"
-                  hint="30° est le standard d'une toiture en pente ; 0° pour un toit plat, 60-70° pour un pan très pentu."
-                >
-                  <Slider id="tilt" value={tilt} onChange={setTilt} min={0} max={75} step={5} unit="°" />
-                </Field>
-                <Field label="Orientation" hint="Au sens PVGIS : 0° plein sud.">
-                  <Segmented
-                    id="azimuth"
-                    value={String(azimuth)}
-                    options={AZIMUTHS.map((entry) => ({ value: entry.value, label: entry.label }))}
-                    onChange={(value) => {
-                      setAzimuth(Number(value));
-                    }}
-                  />
-                </Field>
+
+                {planes.map((plane, index) => (
+                  <div
+                    key={index}
+                    className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-[11px] font-medium tracking-[0.2em] text-amber-300/80 uppercase">
+                        {planes.length > 1 ? `Pan ${index + 1} · ${plane.share} %` : "Toiture"}
+                      </p>
+                      {planes.length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            removePlane(index);
+                          }}
+                          className="rounded-lg px-2 py-1 text-[12px] text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-rose-300 focus-visible:ring-2 focus-visible:ring-amber-300/60 focus-visible:outline-none"
+                        >
+                          Retirer
+                        </button>
+                      ) : null}
+                    </div>
+                    <Field
+                      label="Inclinaison"
+                      htmlFor={`tilt-${index}`}
+                      hint="30° est le standard d'une toiture en pente ; 0° pour un toit plat, 60-70° pour un pan très pentu."
+                    >
+                      <Slider
+                        id={`tilt-${index}`}
+                        value={plane.tilt}
+                        onChange={(value) => {
+                          updatePlane(index, { tilt: value });
+                        }}
+                        min={0}
+                        max={75}
+                        step={5}
+                        unit="°"
+                      />
+                    </Field>
+                    <Field label="Orientation" hint="Au sens PVGIS : 0° plein sud.">
+                      <Segmented
+                        id={`azimuth-${index}`}
+                        value={String(plane.azimuth)}
+                        options={AZIMUTHS.map((entry) => ({ value: entry.value, label: entry.label }))}
+                        onChange={(value) => {
+                          updatePlane(index, { azimuth: Number(value) });
+                        }}
+                      />
+                    </Field>
+                    {planes.length > 1 ? (
+                      <Field
+                        label="Part de la puissance"
+                        htmlFor={`share-${index}`}
+                        hint="Les autres pans se partagent le reste. Le total des puissances se répartit au prorata."
+                      >
+                        <Slider
+                          id={`share-${index}`}
+                          value={plane.share}
+                          onChange={(value) => {
+                            setShare(index, value);
+                          }}
+                          min={5}
+                          max={95}
+                          step={5}
+                          unit="%"
+                        />
+                      </Field>
+                    ) : null}
+                  </div>
+                ))}
               </div>
             </Card>
 
@@ -580,6 +717,13 @@ const StudyPage = () => {
                       setKva(Number(value));
                     }}
                   />
+                  {option === "base" && effectiveKva > 6 ? (
+                    <p className="mt-2 text-[12px] leading-snug text-amber-200/80">
+                      Option en extinction : ce niveau n'est plus proposé à un nouveau raccordement,
+                      mais il reste facturé aux compteurs qui le conservent — le calcul reproduit donc
+                      bien votre facture.
+                    </p>
+                  ) : null}
                 </div>
 
                 {option === "hphc" ? (

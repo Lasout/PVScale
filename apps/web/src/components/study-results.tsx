@@ -13,6 +13,7 @@ import {
   MonthlyBars,
   PaybackMeter,
   SizingCurve,
+  YearOverview,
 } from "@/components/charts";
 import {
   formatEur,
@@ -174,15 +175,29 @@ const FlowCards = ({ study }: { readonly study: StudyResponse }) => {
   );
 };
 
-const MonthlySection = ({ study }: { readonly study: StudyResponse }) => (
+const YearSection = ({ study }: { readonly study: StudyResponse }) => (
   <Card>
     <SectionTitle
       eyebrow="Saisonnalité"
-      title="Production et consommation, mois par mois"
-      hint="La production s'effondre en décembre quand la consommation culmine : le réseau prend le relais."
+      title="Une année de production, une année de consommation"
+      hint="La surface garde ce qui est consommé sur place, la hachure montre ce qui part sur le réseau, la courbe rappelle la consommation. En décembre, la production s'effondre quand la consommation culmine."
     />
     <div className="mt-4">
-      <MonthlyBars data={study.monthly.map(toMonthPoint)} />
+      <YearOverview
+        data={study.monthly.map((month) => ({
+          production: month.production,
+          selfConsumed: month.self_consumed,
+          injected: month.injected,
+          consumption: month.consumption,
+        }))}
+        caption={`Répartition mensuelle sur ${study.monthly.length} mois`}
+      />
+    </div>
+    <div className="mt-5 border-t border-white/5 pt-4">
+      <p className="mb-3 text-[11px] font-medium tracking-[0.2em] text-slate-400 uppercase">
+        Détail mois par mois
+      </p>
+      <MonthlyBars data={study.monthly.map(toMonthPoint)} height={180} />
     </div>
   </Card>
 );
@@ -384,21 +399,35 @@ const TariffSection = ({ study }: { readonly study: StudyResponse }) => {
   );
 };
 
-const SourceNote = ({ study }: { readonly study: StudyResponse }) => (
-  <Callout
-    tone={study.source.degraded ? "warn" : "info"}
-    title={study.source.degraded ? "Production estimée localement" : "Source de production"}
-  >
-    {study.source.degraded
-      ? `${study.source.reason ?? ""} ${study.source.note ?? ""}`
-      : `${study.source.note ?? ""}`}{" "}
-    Inclinaison {study.source.tilt_deg}°, orientation {study.source.azimuth_deg}°. Consommation :{" "}
-    {formatKwh(study.consumption.annual_kwh)} par an
-    {study.consumption.source === "csv"
-      ? `, lue dans un export de ${study.consumption.days_covered} jours.`
-      : ", profil reconstitué."}
-  </Callout>
-);
+const SourceNote = ({ study }: { readonly study: StudyResponse }) => {
+  const planes = study.source.planes ?? [];
+
+  return (
+    <Callout
+      tone={study.source.degraded ? "warn" : "info"}
+      title={study.source.degraded ? "Production estimée localement" : "Source de production"}
+    >
+      {study.source.degraded
+        ? `${study.source.reason ?? ""} ${study.source.note ?? ""}`
+        : `${study.source.note ?? ""}`}{" "}
+      {planes.length === 0 ? null : (
+        <>
+          {planes.map((plane) => (
+            <span key={`${plane.label ?? ""}-${plane.tilt_deg}-${plane.azimuth_deg}`}>
+              {plane.label ?? "Pan"} : {plane.tilt_deg}° / {plane.azimuth_deg}°,{" "}
+              {Math.round(plane.share * 100)} % de la puissance,{" "}
+              {formatKwh(plane.annual_kwh_per_kwp)} par kWc.{" "}
+            </span>
+          ))}
+        </>
+      )}
+      Consommation : {formatKwh(study.consumption.annual_kwh)} par an
+      {study.consumption.source === "csv"
+        ? `, lue dans un export de ${study.consumption.days_covered} jours.`
+        : ", profil reconstitué."}
+    </Callout>
+  );
+};
 
 /** Everything a finished study answers, from the verdict down to the weather's source. */
 export const StudyResults = ({
@@ -411,7 +440,7 @@ export const StudyResults = ({
   <div className="flex flex-col gap-5">
     <ScenarioHeader study={study} criterion={criterion} />
     <FlowCards study={study} />
-    <MonthlySection study={study} />
+    <YearSection study={study} />
     <DaySection study={study} />
     <SizingSection study={study} />
     <BatterySection study={study} />

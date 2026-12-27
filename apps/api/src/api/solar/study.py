@@ -8,6 +8,9 @@ and says so in `source`.
 
 from __future__ import annotations
 
+import asyncio
+from dataclasses import dataclass
+
 from api.solar import consumption as consumption_module
 from api.solar import estimate, pvgis, simulation, tariffs
 from api.solar.models import (
@@ -17,9 +20,9 @@ from api.solar.models import (
     EconomicsOut,
     LocationSpec,
     MonthOut,
+    PlaneReport,
     ProductionPreview,
     ProductionRequest,
-    RoofSpec,
     ScenarioOut,
     SourceInfo,
     StudyRequest,
@@ -29,7 +32,7 @@ from api.solar.models import (
     TypicalDayOut,
     Verdict,
 )
-from api.solar.timeseries import grid, monthly_sums, site_offset_hours
+from api.solar.timeseries import grid, hours_in_year, monthly_sums, site_offset_hours
 
 MAX_SCENARIOS = 96
 KWC_PER_SQUARE_METRE = 0.19
@@ -83,68 +86,150 @@ def _daily_mean_temperature(year: int, hourly: list[float]) -> list[float]:
     return means
 
 
-async def _production(
-    location: LocationSpec, roof: RoofSpec, year: int | None
-) -> tuple[SourceInfo, list[float], list[float]]:
-    offset_hours = site_offset_hours(location.latitude, location.longitude)
-    wanted_year = year or pvgis.DEFAULT_YEAR
+@dataclass
+class _PlaneResult:
+    """One plane's contribution, and what the source did with it."""
+
+    series: list[float]
+    temperatures: list[float]
+    report: PlaneReport
+    degraded: bool
+    note: str | None = None
+    database: str | None = None
+    series_year: int | None = None
+
+
+def _shares(planes: list) -> list[float]:
+    """Each plane's share of the installed power, normalised to sum to one.
+
+    Equal shares when the caller sends none, which is what "one roof, two pitches" means in practice.
+    """
+    weights = [max(0.0, float(getattr(plane, "share", 1.0) or 0.0)) for plane in planes]
+    total = sum(weights)
+    if total <= 0:
+        return [1.0 / len(planes)] * len(planes)
+    return [weight / total for weight in weights]
+
+
+async def _plane_series(
+    location: LocationSpec, plane, plant, *, year: int, offset_hours: float
+) -> _PlaneResult:
+    """One plane's hourly series for 1 kWc, from PVGIS or from the local model."""
     try:
         series = await pvgis.fetch_series(
             latitude=location.latitude,
             longitude=location.longitude,
-            tilt=roof.tilt_deg,
-            azimuth=roof.azimuth_deg,
-            year=wanted_year,
+            tilt=plane.tilt_deg,
+            azimuth=plane.azimuth_deg,
+            year=year,
             offset_hours=offset_hours,
-            losses=roof.system_losses_pct,
-            mounting=roof.mounting,
+            losses=plant.system_losses_pct,
+            mounting=plant.mounting,
         )
     except pvgis.PvgisUnavailable as error:
-        tilt = roof.tilt_deg if roof.tilt_deg is not None else estimate.optimal_tilt(location.latitude)
+        estimated_tilt = plane.tilt_deg if plane.tilt_deg is not None else estimate.optimal_tilt(location.latitude)
         model = estimate.hourly_production(
-            year=wanted_year,
+            year=year,
             latitude=location.latitude,
             longitude=location.longitude,
             offset_hours=offset_hours,
-            tilt=tilt,
-            azimuth=roof.azimuth_deg,
-            system_losses_pct=roof.system_losses_pct,
+            tilt=estimated_tilt,
+            azimuth=plane.azimuth_deg,
+            system_losses_pct=plant.system_losses_pct,
         )
-        return (
-            SourceInfo(
-                provider="estimation",
-                year=wanted_year,
-                tilt_deg=tilt,
-                azimuth_deg=roof.azimuth_deg,
-                degraded=True,
-                reason=error.reason,
-                note="Modèle clair de ciel local (géométrie solaire, indice de clarté mensuel, "
-                "transposition isotrope), calibré sur les tables PVGIS françaises : ±10 % par mois, "
-                "±5 à 10 % sur l'année.",
+        return _PlaneResult(
+            series=model.hourly_kwh_per_kwp,
+            temperatures=model.hourly_temperature,
+            report=PlaneReport(
+                label=plane.label,
+                tilt_deg=estimated_tilt,
+                azimuth_deg=plane.azimuth_deg,
+                share=0.0,
+                annual_kwh_per_kwp=round(sum(model.hourly_kwh_per_kwp), 1),
+                optimal_angles=plane.tilt_deg is None,
             ),
-            model.hourly_kwh_per_kwp,
-            model.hourly_temperature,
+            degraded=True,
+            note=error.reason,
         )
 
-    annual = sum(series.hourly_kwh_per_kwp)
-    note = (
-        f"Série horaire PVGIS ({series.database}, {series.year}), "
-        f"{annual:.0f} kWh/kWc pour 1 kWc dans le plan retenu."
-    )
-    if series.warnings:
-        note = f"{note} {' '.join(series.warnings)}"
-    return (
-        SourceInfo(
-            provider="pvgis",
-            database=series.database,
-            year=series.year,
+    return _PlaneResult(
+        series=series.hourly_kwh_per_kwp,
+        temperatures=series.hourly_temperature,
+        report=PlaneReport(
+            label=plane.label,
             tilt_deg=round(series.tilt, 1),
             azimuth_deg=round(series.azimuth, 1),
-            degraded=False,
+            share=0.0,
+            annual_kwh_per_kwp=round(sum(series.hourly_kwh_per_kwp), 1),
+            optimal_angles=series.optimal_angles,
+        ),
+        degraded=False,
+        note=" ".join(series.warnings) or None,
+        database=series.database,
+        series_year=series.year,
+    )
+
+
+async def _production(
+    location: LocationSpec, plant, year: int | None
+) -> tuple[SourceInfo, list[float], list[float]]:
+    """The plant's hourly series per installed kWc: every plane, weighted by its share."""
+    offset_hours = site_offset_hours(location.latitude, location.longitude)
+    wanted_year = year or pvgis.DEFAULT_YEAR
+    shares = _shares(plant.planes)
+
+    # One PVGIS request per plane, in parallel: a two-pitch roof is two calls, not two round trips of
+    # latency one after the other.
+    results = await asyncio.gather(
+        *(
+            _plane_series(location, plane, plant, year=wanted_year, offset_hours=offset_hours)
+            for plane in plant.planes
+        )
+    )
+
+    length = hours_in_year(wanted_year)
+    aggregate = [0.0] * length
+    temperature = [0.0] * length
+    reports: list[PlaneReport] = []
+    reasons: list[str] = []
+    warnings: list[str] = []
+    degraded = False
+    database: str | None = None
+    actual_year = wanted_year
+
+    for share, result in zip(shares, results, strict=True):
+        series = result.series[:length]
+        temperatures = result.temperatures[:length]
+        for index, value in enumerate(series):
+            aggregate[index] += share * value
+            temperature[index] += share * (temperatures[index] if index < len(temperatures) else 0.0)
+        reports.append(result.report.model_copy(update={"share": round(share, 4)}))
+        degraded = degraded or result.degraded
+        if result.database and database is None:
+            database = result.database
+        if result.series_year and not result.degraded:
+            actual_year = result.series_year
+        if result.note:
+            (reasons if result.degraded else warnings).append(result.note)
+
+    note = (
+        f"{len(plant.planes)} plan(s), {sum(aggregate):.0f} kWh/kWc en moyenne pondérée "
+        "pour 1 kWc installé."
+    )
+    if warnings:
+        note = f"{note} {' '.join(dict.fromkeys(warnings))}"
+    return (
+        SourceInfo(
+            provider="estimation" if degraded else "pvgis",
+            database=database,
+            year=actual_year,
+            planes=reports,
+            degraded=degraded,
+            reason=" ".join(dict.fromkeys(reasons)) if degraded else None,
             note=note,
         ),
-        series.hourly_kwh_per_kwp,
-        series.hourly_temperature,
+        aggregate,
+        temperature,
     )
 
 
@@ -268,7 +353,7 @@ def _scenario_out(scenario: simulation.Scenario, verdict: Verdict = "sans", note
 
 async def run(request: StudyRequest) -> StudyResponse:
     """The whole study: production, hourly dispatch, sizing grid, charts and verdicts."""
-    source, pv_per_kwp, temperature = await _production(request.location, request.roof, request.year)
+    source, pv_per_kwp, temperature = await _production(request.location, request.plant, request.year)
     year = source.year
     slots = grid(year)
 
@@ -302,7 +387,7 @@ async def run(request: StudyRequest) -> StudyResponse:
         flexible_share=request.consumption.flexible_share,
         round_trip_efficiency=request.battery.round_trip_efficiency,
         depth_of_discharge=request.battery.depth_of_discharge,
-        inverter_kw=request.roof.inverter_kw,
+        inverter_kw=request.plant.inverter_kw,
         injection_price_eur_per_kwh=(
             request.tariff.injection_price_eur_per_kwh if request.tariff.injection_contract else 0.0
         ),
@@ -311,7 +396,7 @@ async def run(request: StudyRequest) -> StudyResponse:
         ),
     )
 
-    sizes = _sizes(request.sizing, request.roof.usable_area_m2)
+    sizes = _sizes(request.sizing, request.plant.usable_area_m2)
     batteries = _batteries(request.sizing.battery_options)
     if len(sizes) * len(batteries) > MAX_SCENARIOS:
         batteries = [value for value in batteries if value in {0.0, max(batteries)}][:2]
@@ -473,14 +558,14 @@ async def run(request: StudyRequest) -> StudyResponse:
             "om_pct_per_year": settings.om_pct,
             "injection_price_eur_per_kwh": settings.injection_price_eur_per_kwh,
             "inverter_kw": settings.inverter_kw,
-            "system_losses_pct": request.roof.system_losses_pct,
+            "system_losses_pct": request.plant.system_losses_pct,
         },
     )
 
 
 async def preview(request: ProductionRequest) -> ProductionPreview:
     """Annual and monthly production for 1 kWc — what the form shows while the user moves a slider."""
-    source, pv_per_kwp, _ = await _production(request.location, request.roof, request.year)
+    source, pv_per_kwp, _ = await _production(request.location, request.plant, request.year)
     monthly = monthly_sums(source.year, pv_per_kwp)
     annual = sum(monthly)
     return ProductionPreview(
