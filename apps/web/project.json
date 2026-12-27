@@ -21,6 +21,9 @@
           "env": "SKIP_ENV_VALIDATION"
         },
         {
+          "env": "PVSCALE_DESKTOP"
+        },
+        {
           "runtime": "find apps/web -maxdepth 1 -name '.env*' ! -type d | LC_ALL=C sort | while IFS= read -r f; do printf '%s\\n' \"$f\" && cat -- \"$f\" || exit 1; done"
         },
         {

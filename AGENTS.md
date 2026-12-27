@@ -10,6 +10,7 @@ This is a Mistral Apps workspace: a Bun workspace and a uv workspace under one N
 - `bash tools/uv.sh add --package <member> <dependency>`: add a Python dependency. `bun run lock` refreshes `uv.lock`.
 - `mistral deploy`: deploy the pushed commit, so commit and push first. `mistral apps modules` lists the modules it deploys.
 - `mistral apps logs <module>`: read a deployed module's logs, `--build` for its latest build. Leave the module out to read the gateway.
+- `bash tools/desktop/build.sh`: build the portable desktop app, one executable that carries a Python runtime, the API and the prerendered pages. `dist/desktop/PVScale.exe` is the Windows build, cross-compiled here; `--target linux` builds the same bundle for this machine, which is how it is checked end to end.
 
 ## Capabilities
 

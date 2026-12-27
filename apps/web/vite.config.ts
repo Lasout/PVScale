@@ -37,6 +37,12 @@ const RouteComponent = () => null;
 const WORKSPACE_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 /**
+ * Whether this build is the desktop one, whose pages are prerendered rather than rendered per
+ * request. `tools/desktop/build.sh` sets it; a normal build, and the images, leave it unset.
+ */
+const DESKTOP = process.env.PVSCALE_DESKTOP === "1";
+
+/**
  * Loaded through Vite's module runner rather than a bare `import()`, so a plugin file is TypeScript
  * whatever Node version runs the build.
  */
@@ -103,6 +109,18 @@ export default defineConfig(async ({ command, mode }) => ({
         semicolons: true,
         customScaffolding: { routeTemplate: ROUTE_TEMPLATE },
       },
+      // The desktop build (`PVSCALE_DESKTOP=1`, built by `tools/desktop/build.sh`) has no server to
+      // render a page per request: every route is rendered once, here, into `.output/public`, and
+      // the links a page carries lead the crawler to the next one. The deployed build keeps
+      // rendering on the server, so this stays off unless asked for.
+      prerender: DESKTOP
+        ? {
+            enabled: true,
+            crawlLinks: true,
+            autoSubfolderIndex: true,
+            failOnError: true,
+          }
+        : undefined,
     }),
     nitro({
       // Brotli and gzip copies of each compressible build asset over 1 KB, which the server sends
