@@ -37,17 +37,17 @@ const day = Array.from({ length: 24 }, (_, hour) => ({
 }));
 
 const year = Array.from({ length: 365 }, (_, index) => ({
-  production: index,
+  production: 200 + (index % 12),
+  selfConsumed: 120,
+  injected: 80 + (index % 12),
   consumption: 400,
-  discharged: 0,
-  imported: 400,
 }));
 
 const sizing = [
-  { kwc: 1, npv: -3000 },
-  { kwc: 3, npv: -1000 },
-  { kwc: 6, npv: 2000 },
-  { kwc: 9, npv: 3000 },
+  { kwc: 1, npv: -3000, savings: 300, selected: false },
+  { kwc: 3, npv: -1000, savings: 900, selected: false },
+  { kwc: 6, npv: 2000, savings: 1600, selected: true },
+  { kwc: 9, npv: 3000, savings: 1900, selected: false },
 ];
 
 /** The hit area: the transparent rect the charts stretch over their plot. */
@@ -151,7 +151,7 @@ describe("the chart cursor", () => {
 
   test("an uneven curve picks the point nearest the pointer", () => {
     stubBox();
-    render(<SizingCurve data={sizing} selected={2} />);
+    render(<SizingCurve data={sizing} />);
 
     const live = document.querySelector('[aria-live="polite"]');
 
@@ -178,7 +178,7 @@ describe("the chart cursor", () => {
 
   test("the year overview stays finite and readable under the pointer", () => {
     stubBox();
-    render(<YearOverview data={year} hourly={false} />);
+    render(<YearOverview data={year} />);
 
     fireEvent.pointerMove(hitArea(), { clientX: 500, clientY: 90 });
 

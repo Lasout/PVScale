@@ -499,7 +499,8 @@ const ChartTooltip = (props: {
         <>
           {/* The card is the picture; this sentence is what a reader hears. */}
           <span className="sr-only">
-            {`${props.title}. ${props.rows
+            {/* A month title already ends in a full stop; an hour and a power do not. */}
+            {`${props.title.endsWith(".") ? props.title : `${props.title}.`} ${props.rows
               .map((row) => `${row.label} : ${row.value}`)
               .join(". ")}`}
           </span>
