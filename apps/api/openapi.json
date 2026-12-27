@@ -1,0 +1,1851 @@
+{
+  "components": {
+    "schemas": {
+      "BatteryAnalysisOut": {
+        "properties": {
+          "best_kwh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "La capacit\u00e9 de batterie au meilleur NPV.",
+            "title": "Best Kwh"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "reference_kwc": {
+            "title": "Reference Kwc",
+            "type": "number"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/BatteryRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "verdict": {
+            "enum": [
+              "pertinente",
+              "a_arbitrer",
+              "non_pertinente",
+              "defavorable",
+              "sans"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference_kwc",
+          "rows",
+          "verdict",
+          "note"
+        ],
+        "title": "BatteryAnalysisOut",
+        "type": "object"
+      },
+      "BatteryRowOut": {
+        "properties": {
+          "battery_kwh": {
+            "title": "Battery Kwh",
+            "type": "number"
+          },
+          "coverage_rate": {
+            "title": "Coverage Rate",
+            "type": "number"
+          },
+          "cycles_per_year": {
+            "title": "Cycles Per Year",
+            "type": "number"
+          },
+          "extra_capex_eur": {
+            "title": "Extra Capex Eur",
+            "type": "number"
+          },
+          "extra_savings_eur": {
+            "title": "Extra Savings Eur",
+            "type": "number"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "payback_years": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payback Years"
+          },
+          "self_consumption_rate": {
+            "title": "Self Consumption Rate",
+            "type": "number"
+          },
+          "verdict": {
+            "enum": [
+              "pertinente",
+              "a_arbitrer",
+              "non_pertinente",
+              "defavorable",
+              "sans"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "battery_kwh",
+          "extra_savings_eur",
+          "extra_capex_eur",
+          "payback_years",
+          "self_consumption_rate",
+          "coverage_rate",
+          "cycles_per_year",
+          "verdict",
+          "note"
+        ],
+        "title": "BatteryRowOut",
+        "type": "object"
+      },
+      "BatterySettingsSpec": {
+        "properties": {
+          "arbitrage": {
+            "default": false,
+            "description": "Autoriser la batterie \u00e0 se charger sur le r\u00e9seau aux heures les moins ch\u00e8res d'un jour dont les heures ch\u00e8res co\u00fbtent au moins le double (utile surtout en Tempo).",
+            "title": "Arbitrage",
+            "type": "boolean"
+          },
+          "depth_of_discharge": {
+            "default": 0.9,
+            "maximum": 1.0,
+            "minimum": 0.5,
+            "title": "Depth Of Discharge",
+            "type": "number"
+          },
+          "round_trip_efficiency": {
+            "default": 0.9,
+            "maximum": 1.0,
+            "minimum": 0.6,
+            "title": "Round Trip Efficiency",
+            "type": "number"
+          }
+        },
+        "title": "BatterySettingsSpec",
+        "type": "object"
+      },
+      "ConsumptionAnalyseRequest": {
+        "properties": {
+          "annual_kwh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Kwh"
+          },
+          "csv_has_header": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csv Has Header"
+          },
+          "csv_text": {
+            "title": "Csv Text",
+            "type": "string"
+          },
+          "csv_unit": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "w",
+              "kw",
+              "wh",
+              "kwh_step",
+              "kwh_index"
+            ],
+            "title": "Csv Unit",
+            "type": "string"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationSpec"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "maximum": 2035.0,
+                "minimum": 2005.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "csv_text"
+        ],
+        "title": "ConsumptionAnalyseRequest",
+        "type": "object"
+      },
+      "ConsumptionAnalyseResponse": {
+        "properties": {
+          "consumption": {
+            "$ref": "#/components/schemas/ConsumptionInfo"
+          }
+        },
+        "required": [
+          "consumption"
+        ],
+        "title": "ConsumptionAnalyseResponse",
+        "type": "object"
+      },
+      "ConsumptionInfo": {
+        "properties": {
+          "annual_kwh": {
+            "title": "Annual Kwh",
+            "type": "number"
+          },
+          "daily_kwh": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Daily Kwh",
+            "type": "array"
+          },
+          "days_covered": {
+            "title": "Days Covered",
+            "type": "integer"
+          },
+          "detected_unit": {
+            "title": "Detected Unit",
+            "type": "string"
+          },
+          "hc_window": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hc Window"
+          },
+          "monthly_kwh": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Monthly Kwh",
+            "type": "array"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "source": {
+            "enum": [
+              "csv",
+              "profile",
+              "annual"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "step_minutes": {
+            "title": "Step Minutes",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "annual_kwh",
+          "source",
+          "monthly_kwh",
+          "daily_kwh",
+          "detected_unit",
+          "step_minutes",
+          "days_covered"
+        ],
+        "title": "ConsumptionInfo",
+        "type": "object"
+      },
+      "ConsumptionSpec": {
+        "properties": {
+          "annual_kwh": {
+            "anyOf": [
+              {
+                "maximum": 60000.0,
+                "minimum": 100.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Consommation annuelle, en kWh.",
+            "title": "Annual Kwh"
+          },
+          "csv_has_header": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` : d\u00e9tection automatique.",
+            "title": "Csv Has Header"
+          },
+          "csv_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Contenu texte du fichier de consommation.",
+            "title": "Csv Text"
+          },
+          "csv_unit": {
+            "default": "auto",
+            "description": "Unit\u00e9 des valeurs du fichier.",
+            "enum": [
+              "auto",
+              "w",
+              "kw",
+              "wh",
+              "kwh_step",
+              "kwh_index"
+            ],
+            "title": "Csv Unit",
+            "type": "string"
+          },
+          "flexible_share": {
+            "default": 0.15,
+            "description": "Part de la consommation journali\u00e8re d\u00e9pla\u00e7able vers les heures ensoleill\u00e9es (lave-linge, lave-vaisselle, ballon d'eau chaude, recharge).",
+            "maximum": 0.6,
+            "minimum": 0.0,
+            "title": "Flexible Share",
+            "type": "number"
+          },
+          "mode": {
+            "default": "profile",
+            "description": "`csv` : un export du compteur. `annual` : la seule consommation annuelle. `profile` : un profil type reconstitu\u00e9.",
+            "enum": [
+              "csv",
+              "annual",
+              "profile"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileOptions"
+          }
+        },
+        "title": "ConsumptionSpec",
+        "type": "object"
+      },
+      "CostSpec": {
+        "properties": {
+          "battery_capex_per_kwh": {
+            "default": 800.0,
+            "description": "Prix install\u00e9 par kWh.",
+            "maximum": 3000.0,
+            "minimum": 0.0,
+            "title": "Battery Capex Per Kwh",
+            "type": "number"
+          },
+          "capex_per_kwc": {
+            "default": 1950.0,
+            "description": "Prix install\u00e9 par kWc.",
+            "maximum": 8000.0,
+            "minimum": 200.0,
+            "title": "Capex Per Kwc",
+            "type": "number"
+          },
+          "discount_rate_pct": {
+            "default": 4.0,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Discount Rate Pct",
+            "type": "number"
+          },
+          "fixed_cost_eur": {
+            "default": 1200.0,
+            "description": "Part fixe du devis (raccordement, d\u00e9marches, \u00e9chafaudage), ind\u00e9pendante de la puissance.",
+            "maximum": 8000.0,
+            "minimum": 0.0,
+            "title": "Fixed Cost Eur",
+            "type": "number"
+          },
+          "horizon_years": {
+            "default": 25,
+            "maximum": 40.0,
+            "minimum": 5.0,
+            "title": "Horizon Years",
+            "type": "integer"
+          },
+          "om_pct_per_year": {
+            "default": 1.0,
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Om Pct Per Year",
+            "type": "number"
+          },
+          "price_escalation_pct": {
+            "default": 2.0,
+            "maximum": 15.0,
+            "minimum": 0.0,
+            "title": "Price Escalation Pct",
+            "type": "number"
+          }
+        },
+        "title": "CostSpec",
+        "type": "object"
+      },
+      "DependencyStatus": {
+        "properties": {
+          "configured": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configured"
+          },
+          "reachable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reachable"
+          }
+        },
+        "title": "DependencyStatus",
+        "type": "object"
+      },
+      "EconomicsOut": {
+        "properties": {
+          "annual_savings_eur": {
+            "title": "Annual Savings Eur",
+            "type": "number"
+          },
+          "capex_eur": {
+            "title": "Capex Eur",
+            "type": "number"
+          },
+          "co2_avoided_kg_per_year": {
+            "title": "Co2 Avoided Kg Per Year",
+            "type": "number"
+          },
+          "lcoe_eur_per_kwh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lcoe Eur Per Kwh"
+          },
+          "npv_eur": {
+            "title": "Npv Eur",
+            "type": "number"
+          },
+          "payback_years": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payback Years"
+          }
+        },
+        "required": [
+          "capex_eur",
+          "annual_savings_eur",
+          "payback_years",
+          "npv_eur",
+          "lcoe_eur_per_kwh",
+          "co2_avoided_kg_per_year"
+        ],
+        "title": "EconomicsOut",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "properties": {
+          "deployment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deployment"
+          },
+          "deps": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DependencyStatus"
+            },
+            "title": "Deps",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "deps"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "LocationHit": {
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          },
+          "postcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postcode"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "latitude",
+          "longitude",
+          "source"
+        ],
+        "title": "LocationHit",
+        "type": "object"
+      },
+      "LocationSearchResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/LocationHit"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "LocationSearchResponse",
+        "type": "object"
+      },
+      "LocationSpec": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Adresse ou ville, pour l'affichage.",
+            "title": "Label"
+          },
+          "latitude": {
+            "description": "Latitude du site, en degr\u00e9s d\u00e9cimaux.",
+            "maximum": 70.0,
+            "minimum": -66.0,
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "description": "Longitude du site, en degr\u00e9s d\u00e9cimaux.",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Longitude",
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "LocationSpec",
+        "type": "object"
+      },
+      "MonthOut": {
+        "properties": {
+          "consumption": {
+            "title": "Consumption",
+            "type": "number"
+          },
+          "discharged": {
+            "title": "Discharged",
+            "type": "number"
+          },
+          "imported": {
+            "title": "Imported",
+            "type": "number"
+          },
+          "injected": {
+            "title": "Injected",
+            "type": "number"
+          },
+          "production": {
+            "title": "Production",
+            "type": "number"
+          },
+          "self_consumed": {
+            "title": "Self Consumed",
+            "type": "number"
+          }
+        },
+        "required": [
+          "production",
+          "consumption",
+          "self_consumed",
+          "injected",
+          "imported",
+          "discharged"
+        ],
+        "title": "MonthOut",
+        "type": "object"
+      },
+      "ProductionPreview": {
+        "properties": {
+          "annual_kwh_per_kwp": {
+            "title": "Annual Kwh Per Kwp",
+            "type": "number"
+          },
+          "best_month_kwh_per_kwp": {
+            "title": "Best Month Kwh Per Kwp",
+            "type": "number"
+          },
+          "monthly_kwh_per_kwp": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Monthly Kwh Per Kwp",
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceInfo"
+          },
+          "worst_month_kwh_per_kwp": {
+            "title": "Worst Month Kwh Per Kwp",
+            "type": "number"
+          }
+        },
+        "required": [
+          "source",
+          "annual_kwh_per_kwp",
+          "monthly_kwh_per_kwp",
+          "best_month_kwh_per_kwp",
+          "worst_month_kwh_per_kwp"
+        ],
+        "title": "ProductionPreview",
+        "type": "object"
+      },
+      "ProductionRequest": {
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationSpec"
+          },
+          "roof": {
+            "$ref": "#/components/schemas/RoofSpec"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "maximum": 2023.0,
+                "minimum": 2005.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "location"
+        ],
+        "title": "ProductionRequest",
+        "type": "object"
+      },
+      "ProfileOptions": {
+        "properties": {
+          "electric_heating": {
+            "default": false,
+            "description": "Le logement est chauff\u00e9 \u00e0 l'\u00e9lectricit\u00e9.",
+            "title": "Electric Heating",
+            "type": "boolean"
+          },
+          "night_water_heater": {
+            "default": false,
+            "description": "Ballon d'eau chaude en heures creuses de nuit.",
+            "title": "Night Water Heater",
+            "type": "boolean"
+          },
+          "occupants": {
+            "default": 2,
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Occupants",
+            "type": "integer"
+          },
+          "work_from_home": {
+            "default": false,
+            "description": "Pr\u00e9sence en journ\u00e9e en semaine.",
+            "title": "Work From Home",
+            "type": "boolean"
+          }
+        },
+        "title": "ProfileOptions",
+        "type": "object"
+      },
+      "RoofSpec": {
+        "properties": {
+          "azimuth_deg": {
+            "default": 0.0,
+            "description": "Orientation au sens PVGIS : 0 = sud, 90 = ouest, -90 = est, 180 = nord.",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Azimuth Deg",
+            "type": "number"
+          },
+          "inverter_kw": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.5,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Puissance de l'onduleur : \u00e9cr\u00eate la production.",
+            "title": "Inverter Kw"
+          },
+          "mounting": {
+            "default": "free",
+            "description": "`free` : panneaux sur support ventil\u00e9 (le cas d'une pose en surimposition, et celui des tables PVGIS publi\u00e9es). `building` : int\u00e9gr\u00e9 au b\u00e2ti, plus chaud, donc moins productif.",
+            "enum": [
+              "building",
+              "free"
+            ],
+            "title": "Mounting",
+            "type": "string"
+          },
+          "system_losses_pct": {
+            "default": 14.0,
+            "description": "Pertes syst\u00e8me PVGIS.",
+            "maximum": 45.0,
+            "minimum": 0.0,
+            "title": "System Losses Pct",
+            "type": "number"
+          },
+          "tilt_deg": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 30.0,
+            "description": "Inclinaison des panneaux depuis l'horizontale. `null` laisse PVGIS choisir l'optimum.",
+            "title": "Tilt Deg"
+          },
+          "usable_area_m2": {
+            "anyOf": [
+              {
+                "maximum": 2000.0,
+                "minimum": 2.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Surface de toiture disponible, pour borner la puissance.",
+            "title": "Usable Area M2"
+          }
+        },
+        "title": "RoofSpec",
+        "type": "object"
+      },
+      "ScenarioOut": {
+        "properties": {
+          "autonomy_rate": {
+            "title": "Autonomy Rate",
+            "type": "number"
+          },
+          "battery_cycles": {
+            "title": "Battery Cycles",
+            "type": "number"
+          },
+          "battery_discharged_kwh": {
+            "title": "Battery Discharged Kwh",
+            "type": "number"
+          },
+          "battery_grid_charge_kwh": {
+            "default": 0.0,
+            "title": "Battery Grid Charge Kwh",
+            "type": "number"
+          },
+          "battery_kwh": {
+            "title": "Battery Kwh",
+            "type": "number"
+          },
+          "bill_with_eur": {
+            "title": "Bill With Eur",
+            "type": "number"
+          },
+          "bill_without_eur": {
+            "title": "Bill Without Eur",
+            "type": "number"
+          },
+          "clipped_kwh": {
+            "title": "Clipped Kwh",
+            "type": "number"
+          },
+          "consumption_kwh": {
+            "title": "Consumption Kwh",
+            "type": "number"
+          },
+          "coverage_rate": {
+            "title": "Coverage Rate",
+            "type": "number"
+          },
+          "economics": {
+            "$ref": "#/components/schemas/EconomicsOut"
+          },
+          "imported_kwh": {
+            "title": "Imported Kwh",
+            "type": "number"
+          },
+          "injected_kwh": {
+            "title": "Injected Kwh",
+            "type": "number"
+          },
+          "injection_revenue_eur": {
+            "default": 0.0,
+            "title": "Injection Revenue Eur",
+            "type": "number"
+          },
+          "kwc": {
+            "title": "Kwc",
+            "type": "number"
+          },
+          "production_kwh": {
+            "title": "Production Kwh",
+            "type": "number"
+          },
+          "pv_covered_kwh": {
+            "title": "Pv Covered Kwh",
+            "type": "number"
+          },
+          "savings_eur": {
+            "title": "Savings Eur",
+            "type": "number"
+          },
+          "self_consumed_kwh": {
+            "title": "Self Consumed Kwh",
+            "type": "number"
+          },
+          "self_consumption_rate": {
+            "title": "Self Consumption Rate",
+            "type": "number"
+          },
+          "subscription_eur_per_year": {
+            "title": "Subscription Eur Per Year",
+            "type": "number"
+          },
+          "verdict": {
+            "default": "sans",
+            "enum": [
+              "pertinente",
+              "a_arbitrer",
+              "non_pertinente",
+              "defavorable",
+              "sans"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          },
+          "verdict_note": {
+            "default": "",
+            "title": "Verdict Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kwc",
+          "battery_kwh",
+          "production_kwh",
+          "consumption_kwh",
+          "self_consumed_kwh",
+          "pv_covered_kwh",
+          "injected_kwh",
+          "imported_kwh",
+          "self_consumption_rate",
+          "coverage_rate",
+          "autonomy_rate",
+          "clipped_kwh",
+          "bill_without_eur",
+          "bill_with_eur",
+          "subscription_eur_per_year",
+          "savings_eur",
+          "battery_discharged_kwh",
+          "battery_cycles",
+          "economics"
+        ],
+        "title": "ScenarioOut",
+        "type": "object"
+      },
+      "SizingSpec": {
+        "properties": {
+          "battery_options": {
+            "description": "Capacit\u00e9s de batterie compar\u00e9es, en kWh.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Battery Options",
+            "type": "array"
+          },
+          "criterion": {
+            "default": "npv",
+            "description": "`npv` : la valeur sur la dur\u00e9e de vie. `payback` : le retour sur investissement le plus court. `coverage` : la couverture maximale parmi les tailles rentables.",
+            "enum": [
+              "npv",
+              "payback",
+              "coverage"
+            ],
+            "title": "Criterion",
+            "type": "string"
+          },
+          "kwc_max": {
+            "default": 12.0,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Kwc Max",
+            "type": "number"
+          },
+          "kwc_min": {
+            "default": 1.0,
+            "maximum": 100.0,
+            "minimum": 0.5,
+            "title": "Kwc Min",
+            "type": "number"
+          },
+          "kwc_step": {
+            "default": 1.0,
+            "maximum": 20.0,
+            "minimum": 0.25,
+            "title": "Kwc Step",
+            "type": "number"
+          }
+        },
+        "title": "SizingSpec",
+        "type": "object"
+      },
+      "SourceInfo": {
+        "properties": {
+          "azimuth_deg": {
+            "title": "Azimuth Deg",
+            "type": "number"
+          },
+          "database": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Database"
+          },
+          "degraded": {
+            "default": false,
+            "title": "Degraded",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "provider": {
+            "enum": [
+              "pvgis",
+              "estimation"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pourquoi l'estimation locale a remplac\u00e9 PVGIS.",
+            "title": "Reason"
+          },
+          "tilt_deg": {
+            "title": "Tilt Deg",
+            "type": "number"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "provider",
+          "year",
+          "tilt_deg",
+          "azimuth_deg"
+        ],
+        "title": "SourceInfo",
+        "type": "object"
+      },
+      "StudyRequest": {
+        "properties": {
+          "battery": {
+            "$ref": "#/components/schemas/BatterySettingsSpec"
+          },
+          "consumption": {
+            "$ref": "#/components/schemas/ConsumptionSpec"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/CostSpec"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationSpec"
+          },
+          "roof": {
+            "$ref": "#/components/schemas/RoofSpec"
+          },
+          "sizing": {
+            "$ref": "#/components/schemas/SizingSpec"
+          },
+          "tariff": {
+            "$ref": "#/components/schemas/TariffSpec"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "maximum": 2023.0,
+                "minimum": 2005.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ann\u00e9e m\u00e9t\u00e9o PVGIS ; `null` prend l'ann\u00e9e par d\u00e9faut.",
+            "title": "Year"
+          }
+        },
+        "required": [
+          "location"
+        ],
+        "title": "StudyRequest",
+        "type": "object"
+      },
+      "StudyResponse": {
+        "properties": {
+          "battery": {
+            "$ref": "#/components/schemas/BatteryAnalysisOut"
+          },
+          "consumption": {
+            "$ref": "#/components/schemas/ConsumptionInfo"
+          },
+          "monthly": {
+            "items": {
+              "$ref": "#/components/schemas/MonthOut"
+            },
+            "title": "Monthly",
+            "type": "array"
+          },
+          "recommended": {
+            "$ref": "#/components/schemas/ScenarioOut"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/ScenarioOut"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          },
+          "settings": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Settings",
+            "type": "object"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceInfo"
+          },
+          "tariff": {
+            "$ref": "#/components/schemas/TariffInfo"
+          },
+          "tariff_comparison": {
+            "description": "La m\u00eame installation \u00e9valu\u00e9e sur chaque option tarifaire.",
+            "items": {
+              "$ref": "#/components/schemas/TariffComparisonOut"
+            },
+            "title": "Tariff Comparison",
+            "type": "array"
+          },
+          "typical_days": {
+            "items": {
+              "$ref": "#/components/schemas/TypicalDayOut"
+            },
+            "title": "Typical Days",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "consumption",
+          "tariff",
+          "recommended",
+          "scenarios",
+          "battery",
+          "monthly",
+          "typical_days",
+          "settings"
+        ],
+        "title": "StudyResponse",
+        "type": "object"
+      },
+      "TariffComparisonOut": {
+        "properties": {
+          "bill_with_eur": {
+            "title": "Bill With Eur",
+            "type": "number"
+          },
+          "bill_without_eur": {
+            "title": "Bill Without Eur",
+            "type": "number"
+          },
+          "hc_hours": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Hc Hours",
+            "type": "array"
+          },
+          "kva": {
+            "title": "Kva",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "option": {
+            "enum": [
+              "base",
+              "hphc",
+              "tempo"
+            ],
+            "title": "Option",
+            "type": "string"
+          },
+          "savings_eur": {
+            "title": "Savings Eur",
+            "type": "number"
+          },
+          "subscription_eur_per_year": {
+            "title": "Subscription Eur Per Year",
+            "type": "number"
+          }
+        },
+        "required": [
+          "option",
+          "label",
+          "kva",
+          "subscription_eur_per_year",
+          "bill_without_eur",
+          "bill_with_eur",
+          "savings_eur"
+        ],
+        "title": "TariffComparisonOut",
+        "type": "object"
+      },
+      "TariffInfo": {
+        "properties": {
+          "baseline_bill_eur": {
+            "title": "Baseline Bill Eur",
+            "type": "number"
+          },
+          "baseline_energy_eur": {
+            "title": "Baseline Energy Eur",
+            "type": "number"
+          },
+          "effective_date": {
+            "title": "Effective Date",
+            "type": "string"
+          },
+          "hc_hours": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Hc Hours",
+            "type": "array"
+          },
+          "injection_price_eur_per_kwh": {
+            "title": "Injection Price Eur Per Kwh",
+            "type": "number"
+          },
+          "kva": {
+            "title": "Kva",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "option": {
+            "enum": [
+              "base",
+              "hphc",
+              "tempo"
+            ],
+            "title": "Option",
+            "type": "string"
+          },
+          "subscription_eur_per_year": {
+            "title": "Subscription Eur Per Year",
+            "type": "number"
+          },
+          "tempo_days": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tempo Days"
+          }
+        },
+        "required": [
+          "option",
+          "label",
+          "kva",
+          "subscription_eur_per_year",
+          "injection_price_eur_per_kwh",
+          "effective_date",
+          "baseline_bill_eur",
+          "baseline_energy_eur"
+        ],
+        "title": "TariffInfo",
+        "type": "object"
+      },
+      "TariffSpec": {
+        "properties": {
+          "custom_hc_hours": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Heures creuses saisies \u00e0 la main, de 0 \u00e0 23.",
+            "title": "Custom Hc Hours"
+          },
+          "hc_preset": {
+            "default": "nuit_23_07",
+            "description": "Plage d'heures creuses retenue.",
+            "title": "Hc Preset",
+            "type": "string"
+          },
+          "injection_contract": {
+            "default": true,
+            "description": "Le surplus est d\u00e9clar\u00e9 et vendu. La contribution de 9,84 \u20ac/an \u00e0 l'abonnement s'applique d\u00e8s qu'un contrat d'injection existe, quel que soit le prix.",
+            "title": "Injection Contract",
+            "type": "boolean"
+          },
+          "injection_price_eur_per_kwh": {
+            "default": 0.011,
+            "description": "Prix de revente du surplus, en \u20ac/kWh.",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Injection Price Eur Per Kwh",
+            "type": "number"
+          },
+          "kva": {
+            "default": 9,
+            "description": "Puissance souscrite, en kVA.",
+            "maximum": 36.0,
+            "minimum": 3.0,
+            "title": "Kva",
+            "type": "integer"
+          },
+          "option": {
+            "default": "hphc",
+            "description": "Option tarifaire du Tarif Bleu.",
+            "enum": [
+              "base",
+              "hphc",
+              "tempo"
+            ],
+            "title": "Option",
+            "type": "string"
+          }
+        },
+        "title": "TariffSpec",
+        "type": "object"
+      },
+      "TypicalDayOut": {
+        "properties": {
+          "consumption": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Consumption",
+            "type": "array"
+          },
+          "discharged": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Discharged",
+            "type": "array"
+          },
+          "imported": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Imported",
+            "type": "array"
+          },
+          "injected": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Injected",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "integer"
+          },
+          "production": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Production",
+            "type": "array"
+          }
+        },
+        "required": [
+          "month",
+          "production",
+          "consumption",
+          "discharged",
+          "imported",
+          "injected"
+        ],
+        "title": "TypicalDayOut",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "FastAPI",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/consumption/analyse": {
+      "post": {
+        "description": "Parse a Linky or Enedis export \u2014 or any hourly, daily or cumulative file \u2014 into the study\nyear's hourly consumption, and report what had to be guessed.\n\nThe values are normalised onto the year, so the chart is directly comparable to a production\ncurve. `warnings` is never empty when the file covered less than a year or the unit was inferred:\nthe form asks the user to confirm those.\n\nDeliberately a `def`: parsing a year of readings is CPU work, and FastAPI runs it in the\nthreadpool instead of blocking the event loop.",
+        "operationId": "consumption_analyse",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumptionAnalyseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumptionAnalyseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "The file could not be read as a consumption series"
+          }
+        },
+        "summary": "Read a meter export into one year of consumption",
+        "tags": [
+          "consumption"
+        ]
+      }
+    },
+    "/api/health": {
+      "get": {
+        "description": "The app's status and each dependency's: whether Mistral is configured, whether each checked\nservice answers. ``degraded`` when one does not; the response is 200 either way.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Report dependency status; always answers 200"
+      }
+    },
+    "/api/location/reverse": {
+      "get": {
+        "description": "The address of a point, with the coordinates the caller sent.\n\n404 when no base knows the point: the caller keeps the coordinates it already has and lets the\nuser label them, so a missing address is not a failed lookup.",
+        "operationId": "location_reverse",
+        "parameters": [
+          {
+            "description": "Latitude du point, en degr\u00e9s d\u00e9cimaux.",
+            "in": "query",
+            "name": "lat",
+            "required": true,
+            "schema": {
+              "description": "Latitude du point, en degr\u00e9s d\u00e9cimaux.",
+              "maximum": 90.0,
+              "minimum": -90.0,
+              "title": "Lat",
+              "type": "number"
+            }
+          },
+          {
+            "description": "Longitude du point, en degr\u00e9s d\u00e9cimaux.",
+            "in": "query",
+            "name": "lon",
+            "required": true,
+            "schema": {
+              "description": "Longitude du point, en degr\u00e9s d\u00e9cimaux.",
+              "maximum": 180.0,
+              "minimum": -180.0,
+              "title": "Lon",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationHit"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No address is known at this point"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The address of a coordinate, for the geolocation button",
+        "tags": [
+          "location"
+        ]
+      }
+    },
+    "/api/location/search": {
+      "get": {
+        "description": "Candidate coordinates for a typed address, the French address base first and the worldwide\none second.\n\nAn empty `results` is a normal answer, not an error: the query may just be too short, or no\nbase may know it yet.",
+        "operationId": "location_search",
+        "parameters": [
+          {
+            "description": "Adresse ou ville recherch\u00e9e (3 caract\u00e8res au moins).",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "Adresse ou ville recherch\u00e9e (3 caract\u00e8res au moins).",
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Nombre de r\u00e9sultats souhait\u00e9s.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "description": "Nombre de r\u00e9sultats souhait\u00e9s.",
+              "maximum": 10,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationSearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search a French address or city",
+        "tags": [
+          "location"
+        ]
+      }
+    },
+    "/api/studies": {
+      "post": {
+        "description": "The whole study for one site: a year of hourly production and consumption, every\nkilowatt-peak and battery size of the grid, their bills, their payback and their verdict, plus\nthe monthly and typical-day curves the charts draw.\n\n`source` says where the production came from. PVGIS down is not a failure: `provider` is then\n`estimation`, `degraded` is true and `reason` tells the user why.",
+        "operationId": "study_run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "La demande ne correspond \u00e0 aucune offre du catalogue, ou le fichier de consommation est illisible."
+          },
+          "503": {
+            "description": "La production n'a pas pu \u00eatre estim\u00e9e."
+          }
+        },
+        "summary": "Size a photovoltaic installation",
+        "tags": [
+          "studies"
+        ]
+      }
+    },
+    "/api/studies/preview": {
+      "post": {
+        "description": "The same production model as the study, reduced to what the form needs while the user moves\na slider: the yearly and monthly kWh per installed kWc, and the best and worst month.\n\nNo consumption, no prices and no battery: this answer does not depend on them.",
+        "operationId": "study_preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "La demande ne correspond \u00e0 aucune offre du catalogue, ou le fichier de consommation est illisible."
+          },
+          "503": {
+            "description": "La production n'a pas pu \u00eatre estim\u00e9e."
+          }
+        },
+        "summary": "Production for 1 kWc, for the form's sliders",
+        "tags": [
+          "studies"
+        ]
+      }
+    },
+    "/api/tariffs": {
+      "get": {
+        "description": "The grid the study prices against: the effective date, the CRE sources, the injection\ntariff, the market cost hints, the Heures Creuses presets and, per option, its kVA choices,\nits yearly subscription and its energy prices.\n\nServed untyped on purpose: a catalog is data whose shape follows each revision, and the UI\nreads the fields it needs.",
+        "operationId": "tariffs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Tariffs",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "The regulated French tariffs in force",
+        "tags": [
+          "tariffs"
+        ]
+      }
+    }
+  }
+}

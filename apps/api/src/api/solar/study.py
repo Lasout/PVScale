@@ -1,0 +1,492 @@
+"""One study: what the API answers when the user presses "Calculer".
+
+The order matters. Production comes first because PVGIS decides the weather year; the consumption
+export and the price grid are then projected onto that same year, so an hour always pairs one load,
+one production and one price. PVGIS failing is not an error: the study falls back to the local model
+and says so in `source`.
+"""
+
+from __future__ import annotations
+
+from api.solar import consumption as consumption_module
+from api.solar import estimate, pvgis, simulation, tariffs
+from api.solar.models import (
+    BatteryAnalysisOut,
+    BatteryRowOut,
+    ConsumptionInfo,
+    EconomicsOut,
+    LocationSpec,
+    MonthOut,
+    ProductionPreview,
+    ProductionRequest,
+    RoofSpec,
+    ScenarioOut,
+    SourceInfo,
+    StudyRequest,
+    StudyResponse,
+    TariffComparisonOut,
+    TariffInfo,
+    TypicalDayOut,
+    Verdict,
+)
+from api.solar.timeseries import grid, monthly_sums, site_offset_hours
+
+MAX_SCENARIOS = 96
+KWC_PER_SQUARE_METRE = 0.19
+
+
+def _sizes(sizing, usable_area_m2: float | None) -> list[float]:
+    upper = sizing.kwc_max
+    if usable_area_m2:
+        upper = min(upper, round(usable_area_m2 * KWC_PER_SQUARE_METRE, 2))
+    upper = max(upper, sizing.kwc_min)
+    step = max(0.25, sizing.kwc_step)
+    values: list[float] = []
+    current = sizing.kwc_min
+    while current <= upper + 1e-9 and len(values) < 16:
+        values.append(round(current, 2))
+        current += step
+    if not values:
+        values = [round(sizing.kwc_min, 2)]
+    return values
+
+
+def _batteries(options: list[float]) -> list[float]:
+    cleaned = sorted({round(max(0.0, min(40.0, value)), 1) for value in options})
+    return cleaned[:8] or [0.0]
+
+
+def _battery_reference_kwc(
+    sizes: list[float], pv_per_kwp: list[float], annual_load_kwh: float, floor: float
+) -> float:
+    """The array size the battery question is asked at.
+
+    A battery stores surplus, and an array too small to have any makes every battery look pointless.
+    The comparison is therefore run at the first size whose yearly production covers the household's
+    yearly consumption — "if you aimed for autonomy, what would a battery add" — never below the size
+    the study already recommends.
+    """
+    annual_pv_per_kwc = sum(pv_per_kwp)
+    if annual_pv_per_kwc <= 0:
+        return max(floor, sizes[-1] if sizes else floor)
+    needed = annual_load_kwh / annual_pv_per_kwc
+    above = [size for size in sizes if size >= needed]
+    reference = above[0] if above else sizes[-1]
+    return max(floor, reference)
+
+
+def _daily_mean_temperature(year: int, hourly: list[float]) -> list[float]:
+    means: list[float] = []
+    for start in range(0, len(hourly) - 23, 24):
+        window = hourly[start : start + 24]
+        means.append(sum(window) / len(window))
+    return means
+
+
+async def _production(
+    location: LocationSpec, roof: RoofSpec, year: int | None
+) -> tuple[SourceInfo, list[float], list[float]]:
+    offset_hours = site_offset_hours(location.latitude, location.longitude)
+    wanted_year = year or pvgis.DEFAULT_YEAR
+    try:
+        series = await pvgis.fetch_series(
+            latitude=location.latitude,
+            longitude=location.longitude,
+            tilt=roof.tilt_deg,
+            azimuth=roof.azimuth_deg,
+            year=wanted_year,
+            offset_hours=offset_hours,
+            losses=roof.system_losses_pct,
+            mounting=roof.mounting,
+        )
+    except pvgis.PvgisUnavailable as error:
+        tilt = roof.tilt_deg if roof.tilt_deg is not None else estimate.optimal_tilt(location.latitude)
+        model = estimate.hourly_production(
+            year=wanted_year,
+            latitude=location.latitude,
+            longitude=location.longitude,
+            offset_hours=offset_hours,
+            tilt=tilt,
+            azimuth=roof.azimuth_deg,
+            system_losses_pct=roof.system_losses_pct,
+        )
+        return (
+            SourceInfo(
+                provider="estimation",
+                year=wanted_year,
+                tilt_deg=tilt,
+                azimuth_deg=roof.azimuth_deg,
+                degraded=True,
+                reason=error.reason,
+                note="Modèle clair de ciel local (géométrie solaire, indice de clarté mensuel, "
+                "transposition isotrope), calibré sur les tables PVGIS françaises : ±10 % par mois, "
+                "±5 à 10 % sur l'année.",
+            ),
+            model.hourly_kwh_per_kwp,
+            model.hourly_temperature,
+        )
+
+    annual = sum(series.hourly_kwh_per_kwp)
+    note = (
+        f"Série horaire PVGIS ({series.database}, {series.year}), "
+        f"{annual:.0f} kWh/kWc pour 1 kWc dans le plan retenu."
+    )
+    if series.warnings:
+        note = f"{note} {' '.join(series.warnings)}"
+    return (
+        SourceInfo(
+            provider="pvgis",
+            database=series.database,
+            year=series.year,
+            tilt_deg=round(series.tilt, 1),
+            azimuth_deg=round(series.azimuth, 1),
+            degraded=False,
+            note=note,
+        ),
+        series.hourly_kwh_per_kwp,
+        series.hourly_temperature,
+    )
+
+
+def _consumption(
+    spec, *, year: int, latitude: float, longitude: float
+) -> consumption_module.ConsumptionProfile:
+    if spec.mode == "csv":
+        if not spec.csv_text or not spec.csv_text.strip():
+            raise consumption_module.ConsumptionError("Aucun fichier de consommation n'a été fourni.")
+        return consumption_module.parse_csv(
+            spec.csv_text,
+            year=year,
+            latitude=latitude,
+            longitude=longitude,
+            unit=spec.csv_unit,
+            annual_kwh=spec.annual_kwh,
+            has_header=spec.csv_has_header,
+        )
+    annual = spec.annual_kwh or consumption_module.DEFAULT_ANNUAL_KWH
+    if spec.mode == "annual":
+        return consumption_module.flat_profile(annual, year)
+    return consumption_module.synthetic_profile(
+        annual,
+        year=year,
+        electric_heating=spec.profile.electric_heating,
+        work_from_home=spec.profile.work_from_home,
+        night_water_heater=spec.profile.night_water_heater,
+        occupants=spec.profile.occupants,
+    )
+
+
+def _tariff(
+    spec,
+    *,
+    option_id: str,
+    kva: int,
+    year: int,
+    slots: list,
+    temperature: list[float],
+    load: list[float],
+) -> tuple[TariffInfo, list[float], float]:
+    chosen = tariffs.option(option_id)
+    if kva not in chosen.subscription:
+        # A 18 kVA Base subscriber does not exist any more: compare on the closest power the option
+        # offers, and let the UI show which one was used.
+        above = [value for value in chosen.kva_choices if value >= kva]
+        kva = above[0] if above else chosen.kva_choices[-1]
+    subscription = tariffs.subscription_eur_per_year(option_id, kva)
+    colours = None
+    tempo_days = None
+    if option_id == "tempo":
+        colours = tariffs.tempo_colours(year, _daily_mean_temperature(year, temperature))
+        tempo_days = {
+            colour: sum(1 for value in colours if value == colour) for colour in tariffs.TEMPO_COLOURS
+        }
+    prices = tariffs.hourly_prices(
+        option_id,
+        kva,
+        year=year,
+        slots=slots,
+        preset=spec.hc_preset,
+        custom_hours=spec.custom_hc_hours,
+        colours=colours,
+    )
+    baseline_energy = sum(value * price for value, price in zip(load, prices, strict=False))
+    if option_id == "tempo":
+        hc = sorted(tariffs.TEMPO_HC_HOURS)
+    elif option_id == "hphc":
+        hc = sorted(tariffs.hc_hours(spec.hc_preset, 1, spec.custom_hc_hours))
+    else:
+        hc = []
+    info = TariffInfo(
+        option=option_id,
+        label=chosen.label,
+        kva=kva,
+        subscription_eur_per_year=subscription,
+        injection_price_eur_per_kwh=spec.injection_price_eur_per_kwh,
+        effective_date=tariffs.EFFECTIVE_DATE,
+        hc_hours=hc,
+        tempo_days=tempo_days,
+        baseline_bill_eur=round(baseline_energy + subscription, 2),
+        baseline_energy_eur=round(baseline_energy, 2),
+    )
+    return info, prices, subscription
+
+
+def _scenario_out(scenario: simulation.Scenario, verdict: Verdict = "sans", note: str = "") -> ScenarioOut:
+    return ScenarioOut(
+        kwc=scenario.kwc,
+        battery_kwh=scenario.battery_kwh,
+        production_kwh=scenario.production_kwh,
+        consumption_kwh=scenario.consumption_kwh,
+        self_consumed_kwh=scenario.self_consumed_kwh,
+        pv_covered_kwh=scenario.pv_covered_kwh,
+        injected_kwh=scenario.injected_kwh,
+        imported_kwh=scenario.imported_kwh,
+        self_consumption_rate=scenario.self_consumption_rate,
+        coverage_rate=scenario.coverage_rate,
+        autonomy_rate=scenario.autonomy_rate,
+        clipped_kwh=scenario.clipped_kwh,
+        bill_without_eur=scenario.bill_without_eur,
+        bill_with_eur=scenario.bill_with_eur,
+        injection_revenue_eur=scenario.injection_revenue_eur,
+        subscription_eur_per_year=scenario.subscription_eur_per_year,
+        savings_eur=scenario.savings_eur,
+        battery_discharged_kwh=scenario.battery_discharged_kwh,
+        battery_cycles=scenario.battery_cycles,
+        battery_grid_charge_kwh=scenario.battery_grid_charge_kwh,
+        economics=EconomicsOut(
+            capex_eur=scenario.economics.capex_eur,
+            annual_savings_eur=scenario.economics.annual_savings_eur,
+            payback_years=scenario.economics.payback_years,
+            npv_eur=scenario.economics.npv_eur,
+            lcoe_eur_per_kwh=scenario.economics.lcoe_eur_per_kwh,
+            co2_avoided_kg_per_year=scenario.economics.co2_avoided_kg_per_year,
+        ),
+        verdict=verdict,
+        verdict_note=note,
+    )
+
+
+async def run(request: StudyRequest) -> StudyResponse:
+    """The whole study: production, hourly dispatch, sizing grid, charts and verdicts."""
+    source, pv_per_kwp, temperature = await _production(request.location, request.roof, request.year)
+    year = source.year
+    slots = grid(year)
+
+    profile = _consumption(
+        request.consumption,
+        year=year,
+        latitude=request.location.latitude,
+        longitude=request.location.longitude,
+    )
+    tariff_info, prices, subscription = _tariff(
+        request.tariff,
+        option_id=request.tariff.option,
+        kva=request.tariff.kva,
+        year=year,
+        slots=slots,
+        temperature=temperature,
+        load=profile.values,
+    )
+
+    baseline_bill = tariff_info.baseline_bill_eur
+    settings = simulation.StudySettings(
+        horizon_years=request.cost.horizon_years,
+        discount_rate_pct=request.cost.discount_rate_pct,
+        price_escalation_pct=request.cost.price_escalation_pct,
+        degradation_pct=simulation.DEFAULT_PANEL_DEGRADATION_PCT,
+        om_pct=request.cost.om_pct_per_year,
+        capex_per_kwc=request.cost.capex_per_kwc,
+        fixed_cost_eur=request.cost.fixed_cost_eur,
+        battery_capex_per_kwh=request.cost.battery_capex_per_kwh,
+        arbitrage=request.battery.arbitrage,
+        flexible_share=request.consumption.flexible_share,
+        round_trip_efficiency=request.battery.round_trip_efficiency,
+        depth_of_discharge=request.battery.depth_of_discharge,
+        inverter_kw=request.roof.inverter_kw,
+        injection_price_eur_per_kwh=(
+            request.tariff.injection_price_eur_per_kwh if request.tariff.injection_contract else 0.0
+        ),
+        injection_surcharge_eur_per_year=(
+            tariffs.INJECTION_SURCHARGE_EUR_PER_YEAR if request.tariff.injection_contract else 0.0
+        ),
+    )
+
+    sizes = _sizes(request.sizing, request.roof.usable_area_m2)
+    batteries = _batteries(request.sizing.battery_options)
+    if len(sizes) * len(batteries) > MAX_SCENARIOS:
+        batteries = [value for value in batteries if value in {0.0, max(batteries)}][:2]
+
+    scenarios: list[simulation.Scenario] = []
+    for kwc in sizes:
+        for battery_kwh in batteries:
+            scenario, _ = simulation.evaluate(
+                year=year,
+                pv_kwh_per_kwp=pv_per_kwp,
+                load=profile.values,
+                prices=prices,
+                subscription_eur=subscription,
+                kwc=kwc,
+                battery_kwh=battery_kwh,
+                settings=settings,
+                baseline_bill=baseline_bill,
+            )
+            scenarios.append(scenario)
+
+    recommended = simulation.recommend(scenarios, request.sizing.criterion)
+    battery_kwc = _battery_reference_kwc(
+        sizes, pv_per_kwp, profile.annual_kwh, recommended.kwc
+    )
+    same_size = {scenario.battery_kwh: scenario for scenario in scenarios if scenario.kwc == battery_kwc}
+    reference = same_size.get(0.0)
+    if reference is None:
+        reference, _ = simulation.evaluate(
+            year=year,
+            pv_kwh_per_kwp=pv_per_kwp,
+            load=profile.values,
+            prices=prices,
+            subscription_eur=subscription,
+            kwc=battery_kwc,
+            battery_kwh=0.0,
+            settings=settings,
+            baseline_bill=baseline_bill,
+        )
+
+    rows: list[BatteryRowOut] = []
+    best_battery: float | None = None
+    best_npv = reference.economics.npv_eur
+    for battery_kwh in batteries:
+        scenario = same_size.get(battery_kwh)
+        if scenario is None:
+            continue
+        extra_capex = battery_kwh * settings.battery_capex_per_kwh
+        verdict, note = simulation.battery_verdict(scenario, reference, extra_capex)
+        extra_savings = scenario.savings_eur - reference.savings_eur
+        rows.append(
+            BatteryRowOut(
+                battery_kwh=battery_kwh,
+                extra_savings_eur=round(extra_savings, 2),
+                extra_capex_eur=round(extra_capex, 2),
+                payback_years=round(extra_capex / extra_savings, 1) if extra_savings > 0 else None,
+                self_consumption_rate=scenario.self_consumption_rate,
+                coverage_rate=scenario.coverage_rate,
+                cycles_per_year=scenario.battery_cycles,
+                verdict=verdict,
+                note=note,
+            )
+        )
+        if battery_kwh > 0 and scenario.economics.npv_eur > best_npv:
+            best_npv = scenario.economics.npv_eur
+            best_battery = battery_kwh
+
+    battery_analysis = BatteryAnalysisOut(
+        reference_kwc=battery_kwc,
+        rows=rows,
+        best_kwh=best_battery,
+        verdict=next((row.verdict for row in rows if row.battery_kwh == recommended.battery_kwh), "sans"),
+        note=next((row.note for row in rows if row.battery_kwh == recommended.battery_kwh), ""),
+    )
+
+    chosen, dispatch = simulation.evaluate(
+        year=year,
+        pv_kwh_per_kwp=pv_per_kwp,
+        load=profile.values,
+        prices=prices,
+        subscription_eur=subscription,
+        kwc=recommended.kwc,
+        battery_kwh=recommended.battery_kwh,
+        settings=settings,
+        baseline_bill=baseline_bill,
+        keep_series=True,
+    )
+
+    comparison: list[TariffComparisonOut] = []
+    for option_id in ("base", "hphc", "tempo"):
+        try:
+            info, option_prices, option_subscription = _tariff(
+                request.tariff,
+                option_id=option_id,
+                kva=request.tariff.kva,
+                year=year,
+                slots=slots,
+                temperature=temperature,
+                load=profile.values,
+            )
+        except tariffs.TariffError:
+            continue
+        alternative, _ = simulation.evaluate(
+            year=year,
+            pv_kwh_per_kwp=pv_per_kwp,
+            load=profile.values,
+            prices=option_prices,
+            subscription_eur=option_subscription,
+            kwc=recommended.kwc,
+            battery_kwh=recommended.battery_kwh,
+            settings=settings,
+            baseline_bill=info.baseline_bill_eur,
+        )
+        comparison.append(
+            TariffComparisonOut(
+                option=option_id,
+                label=info.label,
+                kva=info.kva,
+                subscription_eur_per_year=info.subscription_eur_per_year,
+                bill_without_eur=info.baseline_bill_eur,
+                bill_with_eur=alternative.bill_with_eur,
+                savings_eur=alternative.savings_eur,
+                hc_hours=info.hc_hours,
+            )
+        )
+
+    return StudyResponse(
+        source=source,
+        consumption=ConsumptionInfo(
+            annual_kwh=profile.annual_kwh,
+            source=profile.source,
+            monthly_kwh=profile.monthly_kwh,
+            daily_kwh=profile.daily_kwh,
+            detected_unit=profile.detected_unit,
+            step_minutes=profile.step_minutes,
+            days_covered=profile.days_covered,
+            period_start=profile.period_start.isoformat() if profile.period_start else None,
+            period_end=profile.period_end.isoformat() if profile.period_end else None,
+            hc_window=profile.hc_window,
+            warnings=profile.warnings,
+        ),
+        tariff=tariff_info,
+        recommended=_scenario_out(chosen),
+        scenarios=[_scenario_out(scenario) for scenario in scenarios],
+        battery=battery_analysis,
+        tariff_comparison=comparison,
+        monthly=[
+            MonthOut(**month) for month in simulation.monthly_profile(year, dispatch)
+        ],
+        typical_days=[
+            TypicalDayOut(**day) for day in simulation.typical_days(year, dispatch)
+        ],
+        settings={
+            "capex_per_kwc": settings.capex_per_kwc,
+            "fixed_cost_eur": settings.fixed_cost_eur,
+            "battery_capex_per_kwh": settings.battery_capex_per_kwh,
+            "horizon_years": settings.horizon_years,
+            "discount_rate_pct": settings.discount_rate_pct,
+            "price_escalation_pct": settings.price_escalation_pct,
+            "om_pct_per_year": settings.om_pct,
+            "injection_price_eur_per_kwh": settings.injection_price_eur_per_kwh,
+            "inverter_kw": settings.inverter_kw,
+            "system_losses_pct": request.roof.system_losses_pct,
+        },
+    )
+
+
+async def preview(request: ProductionRequest) -> ProductionPreview:
+    """Annual and monthly production for 1 kWc — what the form shows while the user moves a slider."""
+    source, pv_per_kwp, _ = await _production(request.location, request.roof, request.year)
+    monthly = monthly_sums(source.year, pv_per_kwp)
+    annual = sum(monthly)
+    return ProductionPreview(
+        source=source,
+        annual_kwh_per_kwp=round(annual, 1),
+        monthly_kwh_per_kwp=monthly,
+        best_month_kwh_per_kwp=max(monthly) if monthly else 0.0,
+        worst_month_kwh_per_kwp=min(monthly) if monthly else 0.0,
+    )

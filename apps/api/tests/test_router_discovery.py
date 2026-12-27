@@ -13,6 +13,16 @@ from fastapi import APIRouter, FastAPI
 from mistralai_capabilities.fastapi.routing import anonymous_paths
 
 _INFRA = {"/health", "/health/live", "/health/ready", "/health/startup"}
+# The solar sizing feature serves anonymously as well: the app's own form calls it, not a caller
+# acting on its own behalf, so it sits in `internal` and carries the empty rule that group declares.
+_SOLAR = {
+    "/tariffs",
+    "/location/search",
+    "/location/reverse",
+    "/consumption/analyse",
+    "/studies",
+    "/studies/preview",
+}
 
 
 def _app(router: APIRouter) -> FastAPI:
@@ -23,7 +33,7 @@ def _app(router: APIRouter) -> FastAPI:
 
 def test_the_anonymous_surface_is_what_the_groups_declared() -> None:
     """`internal` declares `()`, so its paths — and only its paths — carry no rule."""
-    assert anonymous_paths("api.routers.api.internal") == _INFRA
+    assert anonymous_paths("api.routers.api.internal") == _INFRA | _SOLAR
 
 
 def test_every_api_owned_internal_module_serves() -> None:
