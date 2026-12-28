@@ -10,6 +10,9 @@ batterie.
 
 ![Accueil de PVScale](docs/img/01-accueil.png)
 
+**[Télécharger PVScale.exe](https://github.com/Lasout/PVScale/releases/latest)** — Windows x64, un
+seul fichier d'environ 100 Mo, rien à installer, à côté duquel la release publie son SHA-256.
+
 ## Ce que ça fait
 
 - **Production heure par heure**, sur une année entière, par PVGIS 5.3 (Commission européenne) :
@@ -80,6 +83,11 @@ Si vous avez la CLI `mistral`, `mistral dev` reste le lanceur complet : il déma
 `agent` et `worker`, et donne à l'API un port qu'aucun autre processus n'occupe.
 
 ## Version portable Windows
+
+La version à utiliser est celle de la page [Releases](https://github.com/Lasout/PVScale/releases) :
+elle est construite par la CI depuis le tag, sur un runner propre, et publiée avec son empreinte.
+
+Pour la construire soi-même :
 
 ```bash
 bash tools/desktop/build.sh

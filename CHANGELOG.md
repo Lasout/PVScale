@@ -16,6 +16,15 @@ de ce tag avec `bash tools/desktop/build.sh`.
   et, sur demande seulement, les migrations de la base (`--migrate`). Ctrl-C arrête les deux, et
   l'arrêt de l'un arrête l'autre. `mistral dev` reste le lanceur complet, avec les modules `agent` et
   `worker`.
+- **Téléchargement en un clic.** La page Releases publie `PVScale.exe` et son SHA-256, et le README
+  y renvoie en tête.
+
+### Corrigé
+
+- **Le workflow de release n'allait plus jusqu'au bout.** Il installait les dépendances Bun mais pas
+  l'espace de travail Python, alors que `bun run check` y lance des cibles en `uv run --no-sync` :
+  `v0.2.0` et `v0.2.1` se sont arrêtés sur « Failed to spawn », sans jamais construire ni publier
+  l'exécutable.
 
 ## [0.2.1] — 2026-12-28
 
