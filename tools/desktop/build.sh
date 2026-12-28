@@ -65,6 +65,32 @@ PORT=8722
 
 step() { printf '\n== %s\n' "$1"; }
 
+# `bun build --compile` embeds Bun's own runtime in the executable, so the compiler's version decides
+# the binary's size — and, in principle, its behaviour. The pinned one is therefore the only one that
+# produces the file the tag describes: `tools/install.sh` downloads and verifies it into a cache, and
+# this script prefers that copy over whatever `bun` the machine happens to have.
+pinned_bun() {
+  local required installed home cache
+  required="$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"bun@\([0-9][0-9.]*\)".*/\1/p' package.json | head -n1)"
+  [ -n "$required" ] || return 0
+  installed="$(bun --version 2>/dev/null || true)"
+  if [ "$installed" = "$required" ]; then
+    return 0
+  fi
+  cache="${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}"
+  home="$cache/mistral/bun/$required/bin"
+  if [ -n "$cache" ] && [ "$("$home/bun" --version 2>/dev/null)" = "$required" ]; then
+    echo "Using bun $required from $home (package.json packageManager; PATH has ${installed:-no bun})." >&2
+    export PATH="$home:$PATH"
+    return 0
+  fi
+  echo "bun $required is required (package.json packageManager); PATH has ${installed:-no bun}." \
+    "Run 'bun run install-all', which downloads and verifies the pinned bun, then retry." >&2
+  exit 1
+}
+
+pinned_bun
+
 require bun "https://bun.sh"
 require uv "https://docs.astral.sh/uv/"
 require tar "your distribution's tar"

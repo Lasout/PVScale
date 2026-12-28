@@ -11,7 +11,7 @@ batterie.
 ![Accueil de PVScale](docs/img/01-accueil.png)
 
 **[Télécharger PVScale.exe](https://github.com/Lasout/PVScale/releases/latest)** — Windows x64, un
-seul fichier d'environ 100 Mo, rien à installer, à côté duquel la release publie son SHA-256.
+seul fichier d'environ 125 Mo, rien à installer, à côté duquel la release publie son SHA-256.
 
 ## Ce que ça fait
 
@@ -93,7 +93,8 @@ Pour la construire soi-même :
 bash tools/desktop/build.sh
 ```
 
-Le résultat est `dist/desktop/PVScale.exe` : un seul fichier d'environ 100 Mo, rien à installer. Il
+Le résultat est `dist/desktop/PVScale.exe` : un seul fichier d'environ 125 Mo (l'essentiel est le
+runtime de Bun, compilé dedans), rien à installer. Il
 embarque un Python 3.12, les sources de l'API et les pages déjà rendues ; au premier lancement il se
 décompresse dans `%LOCALAPPDATA%\PVScale\<build>`, démarre le serveur sur `127.0.0.1:8722` et ouvre le
 navigateur. Les lancements suivants partent directement du dossier décompressé.

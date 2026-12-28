@@ -9,6 +9,13 @@ de ce tag avec `bash tools/desktop/build.sh`.
 
 ## [Unreleased]
 
+### Corrigé
+
+- **Le build de bureau compile avec le Bun épinglé.** `bun build --compile` embarque le runtime de
+  Bun : compilé avec le Bun 1.4.0 de la machine au lieu du 1.4.4 de `packageManager`, l'exécutable
+  pesait 100 Mo et ne correspondait pas à celui de la release (125 Mo). Le script prend désormais la
+  copie vérifiée du cache et s'arrête si elle manque.
+
 ## [0.2.2] — 2026-12-28
 
 ### Ajouté

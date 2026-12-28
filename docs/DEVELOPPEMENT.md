@@ -321,7 +321,11 @@ Le script (`tools/desktop/build.sh`) assemble quatre choses :
    `httpx`, `pydantic` — en `--only-binary :all:`, parce qu'une cible n'a pas de compilateur. Rien de
    l'environnement de l'espace de travail n'est copié : le paquet ne peut pas grossir d'une
    dépendance que seul le déploiement utilise.
-4. **L'exécutable** : `bun build --compile --target=bun-windows-x64` sur `launcher.ts`.
+4. **L'exécutable** : `bun build --compile --target=bun-windows-x64` sur `launcher.ts`. Le runtime de
+   Bun est compilé dedans et pèse l'essentiel du fichier : environ 125 Mo au total. C'est aussi
+   pourquoi le script refuse de compiler avec un autre Bun que celui épinglé dans `packageManager` —
+   il prend la copie vérifiée que `tools/install.sh` a mise en cache, et s'arrête sinon. Deux Bun
+   différents donnent deux tailles, donc deux binaires pour le même tag.
 
 **Le fichier `python312._pth`.** La distribution embarquable est isolée : `python312._pth` est le seul
 endroit où elle cherche ses modules, et `import site` y est désactivé tant que le fichier ne le
@@ -456,6 +460,11 @@ tarifs réglementés (CRE) et les données PVGIS gardent leurs propres termes.
   bug : une page pré-rendue ne peut pas connaître celui qui la reçoit.
 - **`tools/release.sh` refuse un arbre sale, et il a raison.** Le tag doit pointer sur un commit qui
   contient exactement ce qui est publié ; commitez avant, ou lancez `--dry-run` pour voir le plan.
+- **Le Bun qui compile décide du binaire.** `bun build --compile` embarque le runtime de Bun :
+  compiler avec un Bun 1.4.0 quand `packageManager` épingle 1.4.4 donne un exécutable de 100 Mo au
+  lieu de 125, sans qu'aucune ligne de code ne change. `tools/desktop/build.sh` prend donc la copie
+  épinglée du cache (`~/.cache/mistral/bun/<version>/bin`) et refuse de continuer si elle manque —
+  `bun run install-all` la télécharge et la vérifie.
 - **L'exécutable Windows n'est jamais exécuté ici.** Il est cross-compilé et inspecté ; `--target
   linux` construit le même paquet pour la vérification de bout en bout. Ne dites pas qu'un
   changement du lanceur est vérifié s'il n'a été vérifié que sur Linux.
