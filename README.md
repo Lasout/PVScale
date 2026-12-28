@@ -1,166 +1,163 @@
 # PVScale
 
-Dimensionnez votre installation solaire heure par heure, chiffres à l'appui.
+Size a solar installation hour by hour, with the figures to back it up.
 
-PVScale répond à une question simple, posée en une soirée devant un devis : faut-il installer du
-solaire, quelle puissance, avec ou sans batterie — et ce devis qu'on vous tend est-il correct ?
-L'application croise votre toiture, votre consommation réelle, votre tarif EDF et le prix du devis
-sur une année météo complète, heure par heure, puis compare chaque puissance et chaque capacité de
-batterie.
+_Français : [lire en français](README.fr.md) · English : this page_
 
-![Accueil de PVScale](docs/img/01-accueil.png)
+PVScale answers a simple question, asked one evening over a quote: should I install solar, how much
+power, with or without a battery — and is the quote I have been handed any good? The app crosses your
+roof, your real consumption, your EDF tariff and the quoted price over a full year of weather, hour
+by hour, then compares every power rating and every battery capacity.
 
-**[Télécharger PVScale](https://github.com/Lasout/PVScale/releases/latest)** — Windows x64, Linux
-x86_64 et macOS Apple Silicon : un fichier par système, rien à installer, chacun publié avec son
-SHA-256.
+![PVScale home page](docs/img/01-accueil.png)
 
-## Ce que ça fait
+_Screenshots show the French interface; one click on the language switch turns the whole app English._
 
-- **Production heure par heure**, sur une année entière, par PVGIS 5.3 (Commission européenne) :
-  base SARAH3 en Europe, ERA5 ailleurs.
-- **Lecture des exports de compteur** : RÉSÉDA, Enedis, Linky. Séparateur, en-tête, unité (W, kW, Wh,
-  kWh par pas, index cumulé), pas de temps et fuseau du site sont déduits du fichier, et signalés
-  quand ils sont devinés.
-- **Grille tarifaire officielle du 2026-08-01** (CRE) : option Base, option Heures Creuses, option
-  Tempo, abonnements par kVA, prix de l'injection. Les sources et la date sont affichées à côté de
-  chaque prix.
-- **Toiture à plusieurs pans**, chacun avec son inclinaison, son orientation et sa part de la
-  puissance installée ; les productions s'additionnent au prorata.
-- **Grille de puissances × batteries** : de 1 à 12 kWc et 0, 2, 4, 6 ou 10 kWh de batterie comparés
-  à météo, consommation et prix identiques.
-- **Verdict batterie** chiffré : énergie déplacée, cycles par an, prix, valeur nette et retour sur
-  investissement, avec un verdict par capacité.
-- **Évaluation d'un devis existant** : le prix, la puissance et la batterie du devis sont saisis
-  tels quels, simulés à leur propre prix, puis mis en regard de la configuration que l'étude
-  recommande.
-- **Graphiques interactifs** : réticule et légende flottante au survol, lecture au clavier, vue de
-  l'année, journée type et courbe de dimensionnement.
-- **Export PDF** d'une étude : un document clair et paginé, prêt à imprimer ou à envoyer à un
-  installateur, produit par le composeur du navigateur, sans bibliothèque.
-- **Français et anglais** : toute l'interface est traduite, la langue se choisit dans l'en-tête et se
-  retient, nombres et dates compris ; les phrases que le calcul rédige suivent la même langue.
+**[Download PVScale](https://github.com/Lasout/PVScale/releases/latest)** — Windows x64, Linux x86_64
+and macOS Apple Silicon: one file per system, nothing to install, each published with its SHA-256.
 
-## Comment ça calcule
+## What it does
 
-Les étapes sont celles de `apps/api/src/api/solar/study.py`, dans cet ordre.
+- **Hour-by-hour production** over a whole year, from PVGIS 5.3 (European Commission): SARAH3 in
+  Europe, ERA5 elsewhere.
+- **Meter exports read as they are**: RÉSÉDA, Enedis, Linky. Delimiter, header, unit (W, kW, Wh, kWh
+  per step, cumulative index), time step and site timezone are deduced from the file, and reported
+  whenever they were guessed.
+- **Official tariff grid of 2026-08-01** (CRE): Base, off-peak (Heures Creuses) and Tempo options,
+  standing charges per kVA, export price. Sources and date sit next to every price.
+- **Multi-plane roofs**, each with its own tilt, orientation and share of the installed power; the
+  productions add up pro rata.
+- **Power × battery grid**: 1 to 12 kWp and 0, 2, 4, 6 or 10 kWh of battery compared against
+  identical weather, consumption and prices.
+- **Quantified battery verdict**: energy shifted, cycles per year, price, net present value and
+  payback, with a verdict for each capacity.
+- **Evaluation of an existing quote**: the quoted price, power and battery are entered as they are,
+  simulated at their own price, then set against the configuration the study recommends.
+- **Interactive charts**: crosshair and floating legend on hover, keyboard reading, year view,
+  typical day and sizing curve.
+- **PDF export** of a study: a clean, paginated document, ready to print or to send to an installer,
+  produced by the browser's own compositor, with no library.
+- **French and English**: the whole interface is translated, the language is chosen in the header and
+  remembered, numbers and dates included; the sentences the calculation writes follow the same
+  language.
 
-1. **Production.** Une requête PVGIS par pan, en parallèle, pour 1 kWc : une année de kWh horaires et
-   de températures. Si PVGIS ne répond pas, un modèle ciel clair local prend le relais et le calcul
-   se déclare « estimation locale », jamais PVGIS.
-2. **Consommation.** Un export de compteur, un total annuel ou un profil type est ramené sur la
-   *même* année météo que la production, pour qu'une heure associe toujours une consommation, une
-   production et un prix.
-3. **Prix horaire.** La grille CRE donne un prix par heure (heures pleines, heures creuses, couleur
-   Tempo du jour) et un abonnement par kVA.
-4. **Dispatch heure par heure.** Le solaire couvre d'abord la consommation, le surplus charge la
-   batterie puis part sur le réseau ; ce qui manque sort de la batterie, puis du réseau.
-5. **Économies, valeur nette, retour.** La facture évitée, moins l'entretien, actualisée à 4 % sur
-   25 ans, donne la valeur nette ; la dépense divisée par les économies annuelles donne le retour sur
-   investissement.
-6. **Verdicts.** La configuration retenue dépend de l'objectif choisi (couverture, valeur, retour) ;
-   la batterie et le devis reçoivent chacun un verdict et une phrase qui l'explique.
+## How it computes
 
-## Démarrer
+The steps are those of `apps/api/src/api/solar/study.py`, in this order.
 
-```bash
-bun run install-all   # installe les deux espaces de travail (uv + bun) et régénère le client d'API
-bun run dev           # lance l'application
-bun run check         # build, puis les vérifications de chaque projet
-```
+1. **Production.** One PVGIS request per roof plane, in parallel, for 1 kWp: a year of hourly kWh and
+   temperatures. If PVGIS does not answer, a local clear-sky model takes over and the calculation
+   declares itself "local estimate", never PVGIS.
+2. **Consumption.** A meter export, an annual total or a standard profile is mapped onto the *same*
+   weather year as the production, so that an hour always pairs a consumption, a production and a
+   price.
+3. **Hourly price.** The CRE grid gives a price per hour (peak, off-peak, the day's Tempo colour) and
+   a standing charge per kVA.
+4. **Hour-by-hour dispatch.** Solar covers consumption first, the surplus charges the battery then
+   goes to the grid; whatever is missing comes out of the battery, then off the grid.
+5. **Savings, net value, payback.** The avoided bill, minus maintenance, discounted at 4 % over 25
+   years, gives the net present value; the outlay divided by the yearly savings gives the payback.
+6. **Verdicts.** The configuration retained depends on the chosen objective (coverage, value,
+   payback); the battery and the quote each receive a verdict and a sentence explaining it.
 
-L'interface répond sur <http://localhost:3001>, l'API sur <http://localhost:3000> (les routes sous
-`/api`). `bun run install-all` est à relancer après avoir cloné et après tout changement de
-dépendance.
-
-`bun run dev` n'a besoin que de Bun et de Python : il démarre l'API et le serveur de développement du
-front côte à côte, puis s'arrête sur Ctrl-C.
+## Getting started
 
 ```bash
-bash tools/dev.sh --api-port 4000 --web-port 4001   # d'autres ports
-bash tools/dev.sh --migrate                         # passe aussi les migrations de la base
+bun run install-all   # installs both workspaces (uv + bun) and regenerates the API client
+bun run dev           # runs the app
+bun run check         # build, then every project's checks
 ```
 
-Si vous avez la CLI `mistral`, `mistral dev` reste le lanceur complet : il démarre en plus les modules
-`agent` et `worker`, et donne à l'API un port qu'aucun autre processus n'occupe.
+The interface answers on <http://localhost:3001>, the API on <http://localhost:3000> (its routes under
+`/api`). `bun run install-all` must be run again after cloning and after any dependency change.
 
-## Versions portables
+`bun run dev` needs only Bun and Python: it starts the API and the web dev server side by side, and
+stops on Ctrl-C.
 
-Trois builds, un fichier chacun, rien à installer. Ils viennent de la page
-[Releases](https://github.com/Lasout/PVScale/releases) — construite par la CI depuis le tag, sur un
-runner du système visé, et publiée avec son empreinte SHA-256.
+```bash
+bash tools/dev.sh --api-port 4000 --web-port 4001   # other ports
+bash tools/dev.sh --migrate                         # also runs the database migrations
+```
 
-| Système | Fichier | Première ouverture |
+If you have the `mistral` CLI, `mistral dev` remains the fuller runner: it also starts the `agent` and
+`worker` modules, and gives the API a port no other process holds.
+
+## Portable builds
+
+Three builds, one file each, nothing to install. They come from the
+[Releases](https://github.com/Lasout/PVScale/releases) page — built by CI from the tag, on a runner of
+the target system, and published with their SHA-256.
+
+| System | File | First launch |
 | --- | --- | --- |
-| Windows x64 | `PVScale.exe` | Double-clic. SmartScreen demande une confirmation : le binaire n'est pas signé. |
-| Linux x86_64 | `PVScale-x86_64.AppImage` | `chmod +x` puis double-clic. Sans FUSE : `--appimage-extract-and-run`. |
-| macOS Apple Silicon | `PVScale-macos-arm64.zip` | Décompresser, puis **clic droit → Ouvrir** sur `PVScale.app` (signature ad-hoc, non notariée) ; sinon `xattr -dr com.apple.quarantine PVScale.app`. |
+| Windows x64 | `PVScale.exe` | Double-click. SmartScreen asks for a confirmation: the binary is not signed. |
+| Linux x86_64 | `PVScale-x86_64.AppImage` | `chmod +x`, then double-click. Without FUSE: `--appimage-extract-and-run`. |
+| macOS Apple Silicon | `PVScale-macos-arm64.zip` | Unzip, then **right-click → Open** on `PVScale.app` (ad-hoc signature, not notarised); otherwise `xattr -dr com.apple.quarantine PVScale.app`. |
 
-Les trois embarquent un Python 3.12, les sources de l'API et les pages déjà rendues. Au premier
-lancement, chacun se décompresse dans le dossier de cache de l'utilisateur (`%LOCALAPPDATA%\PVScale\
-<build>`, `~/.cache/PVScale/<build>`), démarre le serveur sur `127.0.0.1:8722` et ouvre le navigateur ;
-les lancements suivants partent directement du dossier décompressé.
+All three carry a Python 3.12, the API's sources and the prerendered pages. On first launch each
+unpacks into the user's cache directory (`%LOCALAPPDATA%\PVScale\<build>`,
+`~/.cache/PVScale/<build>`), starts the server on `127.0.0.1:8722` and opens the browser; later
+launches start straight from the unpacked directory.
 
-Pour les construire soi-même :
+To build them yourself:
 
 ```bash
-bash tools/desktop/build.sh                  # dist/desktop/PVScale.exe (Windows x64, cross-compilé)
+bash tools/desktop/build.sh                  # dist/desktop/PVScale.exe (Windows x64, cross-compiled)
 bash tools/desktop/build.sh --target linux   # dist/desktop/linux-x64/PVScale + PVScale-x86_64.AppImage
-bash tools/desktop/build.sh --target macos   # dist/desktop/PVScale-macos-<arch>.zip (sur macOS)
+bash tools/desktop/build.sh --target macos   # dist/desktop/PVScale-macos-<arch>.zip (on macOS)
 ```
 
-`--target linux` et `--target macos` doivent tourner sur leur propre système : ils embarquent le
-CPython de la machine qui les fabrique, et aucune roue macOS ne s'installe depuis Linux. La cible
-Linux sert aussi de vérification de bout en bout : elle exerce la même archive, le même lanceur et le
-même serveur que le build Windows, qui lui ne se lance que sous Windows.
+`--target linux` and `--target macos` must run on their own system: they pack the CPython of the
+machine that builds them, and no macOS wheel installs from Linux. The Linux target also serves as the
+end-to-end check: it exercises the same archive, the same launcher and the same server as the Windows
+build, which itself only runs on Windows.
 
 ## Documentation
 
-- [Guide utilisateur](docs/GUIDE-UTILISATEUR.md) — de la saisie du projet à la lecture des résultats,
-  écran par écran.
-- [Documentation technique](docs/DEVELOPPEMENT.md) — architecture, domaine solaire, contrat d'API,
-  commandes, build de bureau, release.
-- [Journal des versions](CHANGELOG.md) — ce qui a changé, version par version.
-- [Contribuer une langue](apps/web/src/i18n/README.md) — un dictionnaire par langue, et rien d'autre à
-  toucher.
-- [AGENTS.md](AGENTS.md) — les règles de la maison, pour un agent ou un humain qui reprend le dépôt :
-  commandes, invariants, pièges. `CLAUDE.md` en est le pendant pour Claude Code.
+- [User guide](docs/USER-GUIDE.md) — from entering the project to reading the results, screen by
+  screen. _Aussi en [français](docs/GUIDE-UTILISATEUR.md)._
+- [Technical documentation](docs/DEVELOPMENT.md) — architecture, solar domain, API contract, commands,
+  desktop build, releases. _Aussi en [français](docs/DEVELOPPEMENT.md)._
+- [Changelog](CHANGELOG.md) — what changed, version by version. (In French.)
+- [Contributing a language](apps/web/src/i18n/README.md) — one dictionary per language, and nothing
+  else to touch.
+- [AGENTS.md](AGENTS.md) — the house rules, for an agent or a human taking over the repository:
+  commands, invariants, traps. `CLAUDE.md` is the same for Claude Code.
 
 ## Releases
 
-Une version est un numéro, un paragraphe de journal, un commit et un tag :
+A release is a number, a changelog paragraph, a commit and a tag:
 
 ```bash
 bash tools/release.sh 0.2.1 --push
 ```
 
-Le script ferme la section « Unreleased » du journal, incrémente la version du `package.json`
-racine, commit, tague et pousse. Le tag déclenche `.github/workflows/release.yml`, qui reconstruit
-les trois builds portables sur des runners propres — un par système, puisque Linux et macOS
-embarquent leur propre Python — et publie la release GitHub avec les six fichiers : trois builds et
-leurs empreintes SHA-256.
+The script closes the "Unreleased" section of the changelog, bumps the root `package.json` version,
+commits, tags and pushes. The tag triggers `.github/workflows/release.yml`, which rebuilds the three
+portable builds on clean runners — one per system, since Linux and macOS pack their own Python — and
+publishes the GitHub release with six files: three builds and their SHA-256.
 
-## Sources et limites
+## Sources and limits
 
-**Sources.** La production vient de PVGIS 5.3, Commission européenne, Joint Research Centre (bases
-SARAH3 et ERA5). Les prix sont ceux du Tarif Bleu réglementé, grille de la CRE en vigueur au
-2026-08-01 ; les délibérations exactes sont citées dans
-`apps/api/src/api/solar/tariffs.py`. Les adresses viennent de la Base Adresse Nationale
-(`api-adresse.data.gouv.fr`) pour la France et d'OpenStreetMap (Nominatim) ailleurs.
+**Sources.** Production comes from PVGIS 5.3, European Commission, Joint Research Centre (SARAH3 and
+ERA5 databases). Prices are those of the regulated Tarif Bleu, the CRE grid in force on 2026-08-01;
+the exact deliberations are cited in `apps/api/src/api/solar/tariffs.py`. Addresses come from the
+French Base Adresse Nationale (`api-adresse.data.gouv.fr`) inside France and from OpenStreetMap
+(Nominatim) elsewhere.
 
-**Limites, dites franchement.**
+**Limits, stated plainly.**
 
-- C'est une estimation, pas un devis d'installateur : le prix d'une installation est un modèle
-  (€/kWc plus une part fixe), pas une offre.
-- La grille tarifaire est datée : une nouvelle délibération de la CRE demande une mise à jour du
-  dépôt, et l'application affiche la date qu'elle utilise.
-- Le calcul suppose une consommation future proche de la passée, une météo moyenne et une
-  installation sans panne pendant 25 ans ; l'ombrage local d'un arbre ou d'un pignon n'y entre pas.
+- This is an estimate, not an installer's quote: the price of an installation is a model (€/kWp plus a
+  fixed part), not an offer.
+- The tariff grid is dated: a new CRE deliberation requires an update of the repository, and the app
+  displays the date it uses.
+- The calculation assumes future consumption close to the past one, average weather and an
+  installation without a failure for 25 years; the local shade of a tree or a gable is not in it.
 
 ## Licence
 
-MIT, avec une clause d'attribution pour les forks : la réutilisation est libre, y compris
-commerciale, à condition de citer l'origine du fork. Le texte de la clause, tel quel dans
-[LICENSE](LICENSE) :
+MIT, with an attribution clause for forks: reuse is free, commercial use included, provided the fork
+names its origin. The clause, verbatim in [LICENSE](LICENSE):
 
 > **Attribution (the addition to MIT).** Any redistribution of the Software, of a modified version of
 > it, or of a work built from it — including a fork published on any platform — must state, in a

@@ -11,6 +11,12 @@ de ce tag avec `bash tools/desktop/build.sh`.
 
 ### Ajouté
 
+- **Documentation bilingue.** Le README, le guide utilisateur et la documentation technique existent
+  en anglais et en français : `README.md` (anglais, page d'accueil du dépôt) et `README.fr.md`,
+  `docs/USER-GUIDE.md` et `docs/GUIDE-UTILISATEUR.md`, `docs/DEVELOPMENT.md` et
+  `docs/DEVELOPPEMENT.md`. Chaque paire porte une ligne de bascule en tête, et les deux éditions se
+  modifient dans le même commit.
+
 - **Builds Linux et macOS.** `--target linux` produit une vraie AppImage (entrée de bureau, icône,
   `AppRun`) à côté du binaire auto-extractible, et `--target macos` un `PVScale.app` signé ad hoc et
   zippé, avec son `Info.plist` et son icône `.icns`. La release publie les trois systèmes avec leurs

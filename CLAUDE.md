@@ -72,8 +72,9 @@ without `--all-packages` leaves the workspace members out. Keep the `packageMana
 
 ## Documentation
 
-- `docs/GUIDE-UTILISATEUR.md` — user guide, screen by screen, with screenshots in `docs/img/`.
-- `docs/DEVELOPPEMENT.md` — architecture, solar domain, API contract, commands, release, PDF export,
+- `docs/USER-GUIDE.md` — user guide, screen by screen, with screenshots in `docs/img/` (French
+  edition: `docs/GUIDE-UTILISATEUR.md`).
+- `docs/DEVELOPMENT.md` — architecture, solar domain, API contract, commands, release, PDF export,
   languages, and how to keep the documentation current.
 - `apps/web/src/i18n/README.md` — adding a language.
 - `CHANGELOG.md`, `LICENSE`.

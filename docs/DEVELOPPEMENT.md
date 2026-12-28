@@ -5,6 +5,8 @@ tromper en le faisant tourner. Un monorepo Bun (JavaScript) et uv (Python) sous 
 une API FastAPI, un front TanStack Start, et un domaine solaire en Python qui ne dépend d'aucun des
 deux.
 
+_Français : cette page · [English](DEVELOPMENT.md)_
+
 ## Architecture
 
 Six projets dans le graphe NX (`bunx nx show projects`) :
@@ -458,30 +460,7 @@ doit garder :
 
   ```text
   PVScale — https://github.com/Lasout/PVScale
-  ## Tenir cette documentation à jour
-
-Trois documents, et chacun vérifie des choses différentes :
-
-| Fichier | À revoir quand… |
-| --- | --- |
-| `README.md` | une fonctionnalité apparaît ou disparaît ; la taille de l'exécutable change ; une commande est renommée. |
-| `docs/GUIDE-UTILISATEUR.md` | l'écran change (libellé, section du formulaire, carte de résultat, bouton) : les captures sont refaites avec le paquet de bureau. |
-| `docs/DEVELOPPEMENT.md` | un module apparaît dans `apps/api/src/api/solar/`, une commande change, les nombres de tests ou de pages bougent. |
-
-Les règles qui lient les trois, elles, vivent dans `AGENTS.md` (et son pendant `CLAUDE.md`) : lecture
-obligatoire avant de toucher au dépôt, par un agent comme par un humain.
-
-Les chiffres qui vieillissent le plus vite, et qu'il faut recompter plutôt que recopier :
-`bash tools/uv.sh run --all-packages pytest apps/api/tests -q` (tests Python), `cd apps/web && bun run
-test` (tests du front), et le nombre de pages d'un export PDF. Un état daté se présente comme un état
-constaté, jamais comme une règle.
-
-Les captures de `docs/img/` se refont depuis le paquet de bureau : `PVSCALE_DESKTOP=1 bunx nx run
-web:build`, puis `bash tools/uv.sh run --all-packages python -m api.desktop --web
-apps/web/.output/public`, puis un navigateur piloté qui remplit le formulaire, lance une étude et
-photographie chaque carte.
-
-Made with <3 by Lasout and AI
+  Made with <3 by Lasout and AI
   ```
 
 La ligne de crédit que l'application affiche déjà (`apps/web/src/routes/__root.tsx`) suffit à
@@ -523,13 +502,18 @@ tarifs réglementés (CRE) et les données PVGIS gardent leurs propres termes.
 
 ## Tenir cette documentation à jour
 
-Trois documents, et chacun vérifie des choses différentes :
+Trois documents, chacun en deux langues, et chacun vérifie des choses différentes :
 
-| Fichier | À revoir quand… |
+| Fichiers | À revoir quand… |
 | --- | --- |
-| `README.md` | une fonctionnalité apparaît ou disparaît ; la taille de l'exécutable change ; une commande est renommée. |
-| `docs/GUIDE-UTILISATEUR.md` | l'écran change (libellé, section du formulaire, carte de résultat, bouton) : les captures sont refaites avec le paquet de bureau. |
-| `docs/DEVELOPPEMENT.md` | un module apparaît dans `apps/api/src/api/solar/`, une commande change, les nombres de tests ou de pages bougent. |
+| `README.md` · `README.fr.md` | une fonctionnalité apparaît ou disparaît ; la taille de l'exécutable change ; une commande est renommée. |
+| `docs/USER-GUIDE.md` · `docs/GUIDE-UTILISATEUR.md` | l'écran change (libellé, section du formulaire, carte de résultat, bouton) : les captures sont refaites avec le paquet de bureau. |
+| `docs/DEVELOPMENT.md` · `docs/DEVELOPPEMENT.md` | un module apparaît dans `apps/api/src/api/solar/`, une commande change, les nombres de tests ou de pages bougent. |
+
+Les deux éditions d'un même document se modifient **dans le même commit** : une phrase ajoutée d'un
+côté et pas de l'autre est une documentation fausse dans une langue. Les captures de `docs/img/`
+montrent l'interface française ; le guide anglais le dit plutôt que d'entretenir une seconde série
+d'images.
 
 Les règles qui lient les trois, elles, vivent dans `AGENTS.md` (et son pendant `CLAUDE.md`) : lecture
 obligatoire avant de toucher au dépôt, par un agent comme par un humain.

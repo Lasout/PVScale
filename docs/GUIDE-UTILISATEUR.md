@@ -4,6 +4,8 @@ Ce guide suit l'application dans l'ordre où on l'utilise : décrire le projet, 
 les résultats, puis juger le devis qu'on a reçu. Aucune connaissance technique n'est nécessaire ;
 seuls les mots du photovoltaïque sont expliqués, et l'aide-mémoire de la fin les reprend tous.
 
+_Français : cette page · [English](USER-GUIDE.md)_
+
 ## À qui s'adresse ce guide
 
 À quelqu'un qui se demande s'il doit poser des panneaux sur son toit, et qui a déjà une facture

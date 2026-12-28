@@ -23,12 +23,13 @@ This is a Mistral Apps workspace: a Bun workspace and a uv workspace under one N
 - After changing an API model or route, regenerate the client with `bunx nx run fastapi-tanstack-start:gen-types` and `bunx nx run fastapi-tanstack-start:gen-types-check` to confirm it is current.
 - Numbers in the documentation are measured, not remembered: recount tests and PDF pages before quoting them, and present a dated observation as an observation.
 - A change to what the app does updates `README.md`, and a change to what a user sees also updates `docs/GUIDE-UTILISATEUR.md` and its screenshots. `docs/DEVELOPPEMENT.md` ends with a table of what to re-check.
+- The documentation is bilingual: `README.md` (English) and `README.fr.md`, `docs/USER-GUIDE.md` and `docs/GUIDE-UTILISATEUR.md`, `docs/DEVELOPMENT.md` and `docs/DEVELOPPEMENT.md`. English is the repository's front page; the two editions of a document change in the same commit, and the screenshots stay French in both.
 
 ## Where the docs are
 
-- `README.md`: what the app does, how to run it, releases, sources and limits.
-- `docs/GUIDE-UTILISATEUR.md`: the user guide, screen by screen, with the screenshots in `docs/img/`.
-- `docs/DEVELOPPEMENT.md`: architecture, solar domain, API contract, commands, tariff grid, languages, PDF export, desktop build, releases, known traps.
+- `README.md` / `README.fr.md`: what the app does, how to run it, releases, sources and limits.
+- `docs/USER-GUIDE.md` / `docs/GUIDE-UTILISATEUR.md`: the user guide, screen by screen, with the screenshots in `docs/img/`.
+- `docs/DEVELOPMENT.md` / `docs/DEVELOPPEMENT.md`: architecture, solar domain, API contract, commands, tariff grid, languages, PDF export, desktop build, releases, known traps.
 - `apps/web/src/i18n/README.md`: contributing a language. `CLAUDE.md`: the same rules as this file, for Claude Code.
 
 ## Capabilities
