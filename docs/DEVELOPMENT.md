@@ -408,6 +408,43 @@ need the pixels *inside* the bundle: `apps/web/src/assets/app-icon-*.png` are th
 PNGs, inlined as `data:` URLs in the manifest route, and `build.sh` copies `icons/web/icon-*.png`
 into the payload's `web/icons/`.
 
+## Signing the Windows executable
+
+A fresh `PVScale.exe` makes Windows show **"Windows protected your PC"**. That is SmartScreen, and it
+is not a defect in the build: the file is unsigned, and SmartScreen warns for any executable it has
+never seen before, signed or not, until that executable has built a reputation. Two things change the
+outcome, and only those two:
+
+1. **An Authenticode signature** from a certificate authority, which is what tells Windows who
+   published the file.
+2. **Reputation**, which Microsoft accrues from downloads and clean runs. An OV certificate starts
+   with no reputation, so the prompt can survive a while; an EV certificate is granted reputation
+   immediately. A self-signed certificate helps nothing — it is untrusted by definition, and Windows
+   treats it worse than no signature at all.
+
+The release workflow is ready for the first one: set two repository secrets and the Windows job signs
+every build before computing its SHA-256, then verifies the signature with `signtool verify /pa`.
+
+| Secret | Content |
+| --- | --- |
+| `WINDOWS_SIGNING_PFX` | the certificate and its private key, as a `.pfx`, base64-encoded (`base64 -w0 cert.pfx`) |
+| `WINDOWS_SIGNING_PASSWORD` | the `.pfx` password |
+
+Without them the step is skipped, and the release notes keep saying the file is unsigned. Where to get
+a certificate:
+
+- **free for open-source projects**: [SignPath Foundation](https://signpath.org/) signs projects with
+  a public repository and a licence that qualifies (PVScale's MIT does); signing then runs through
+  their GitHub Action rather than `signtool`;
+- **paid, per year**: an OV or EV code-signing certificate from a commercial CA. Since June 2023 the
+  private key must live in a hardware token or a cloud HSM, so a CI build signs through the CA's
+  service (DigiCert KeyLocker, Azure Key Vault) instead of a `.pfx` file — the two secrets above then
+  become that service's credentials;
+- **Azure Trusted Signing**, cheaply, for a US/CA/EU organisation with three years of history.
+
+Nothing else helps. Padding the executable, renaming it, or building it to look different makes the
+prompt worse, because those are the shapes malware takes.
+
 `--windows-icon` is the one thing that cannot be cross-built: Bun only writes PE resources when it
 compiles *on* Windows, so the release builds the executable on a `windows-latest` runner — that is
 what gives the `.exe` its icon in Explorer and the taskbar. A cross-build from Linux still works and

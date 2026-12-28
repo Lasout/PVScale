@@ -90,7 +90,7 @@ the target system, and published with their SHA-256.
 
 | System | File | First launch |
 | --- | --- | --- |
-| Windows x64 | `PVScale.exe` | Double-click. SmartScreen asks for a confirmation: the binary is not signed. |
+| Windows x64 | `PVScale.exe` | Double-click, then **More info → Run anyway**: the binary is not code-signed, so SmartScreen warns once per new version. |
 | Linux x86_64 | `PVScale-x86_64.AppImage` | `chmod +x`, then double-click. Without FUSE: `--appimage-extract-and-run`. |
 | macOS Apple Silicon | `PVScale-macos-arm64.zip` | Unzip, then **right-click → Open** on `PVScale.app` (ad-hoc signature, not notarised); otherwise `xattr -dr com.apple.quarantine PVScale.app`. |
 

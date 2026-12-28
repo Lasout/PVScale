@@ -14,6 +14,11 @@ _Français : le journal est publié en anglais depuis la 0.2.3 ; l'historique de
 
 ### Added
 
+- **The Windows executable can be signed.** The release workflow signs `PVScale.exe` with an
+  Authenticode certificate and verifies the signature, as soon as `WINDOWS_SIGNING_PFX` and
+  `WINDOWS_SIGNING_PASSWORD` are configured; without them it is skipped and the notes say the file is
+  unsigned. Both guides now explain the SmartScreen prompt and what to click.
+
 - **One icon kit, used everywhere.** The `icons/` folder now carries the application's artwork, and
   every surface takes its icon from it: `pvscale.ico` in the Windows executable's resources,
   `pvscale.icns` in the macOS bundle, the 512 px PNG in the AppImage and its desktop entry, and

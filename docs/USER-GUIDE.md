@@ -27,8 +27,11 @@ And, for the reading: a few minutes for the form, the time of one request for th
 PVScale is downloaded from the [Releases](https://github.com/Lasout/PVScale/releases) page: one file
 per system, nothing to install, no data sent to a server — the application is your computer.
 
-- **Windows**: `PVScale.exe`, double-click. Windows asks for a confirmation ("More info", then "Run
-  anyway"), because the file is not signed; that is normal and harmless.
+- **Windows**: `PVScale.exe`, double-click. Windows shows "Windows protected your PC": click "More
+  info", then "Run anyway". The warning comes from the absence of a code-signing certificate —
+  SmartScreen warns for any file it has never seen — and it returns with every new version. That is
+  normal and harmless; if your browser marked the file, right-click `PVScale.exe` → Properties →
+  "Unblock" clears the mark.
 - **Linux**: `PVScale-x86_64.AppImage`. Make it executable once (`chmod +x`), then double-click. If
   your system refuses to mount it, run it with
   `./PVScale-x86_64.AppImage --appimage-extract-and-run`.

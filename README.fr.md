@@ -93,7 +93,7 @@ runner du système visé, et publiée avec son empreinte SHA-256.
 
 | Système | Fichier | Première ouverture |
 | --- | --- | --- |
-| Windows x64 | `PVScale.exe` | Double-clic. SmartScreen demande une confirmation : le binaire n'est pas signé. |
+| Windows x64 | `PVScale.exe` | Double-clic, puis **Informations supplémentaires → Exécuter quand même** : le binaire n'est pas signé, SmartScreen avertit une fois par version. |
 | Linux x86_64 | `PVScale-x86_64.AppImage` | `chmod +x` puis double-clic. Sans FUSE : `--appimage-extract-and-run`. |
 | macOS Apple Silicon | `PVScale-macos-arm64.zip` | Décompresser, puis **clic droit → Ouvrir** sur `PVScale.app` (signature ad-hoc, non notariée) ; sinon `xattr -dr com.apple.quarantine PVScale.app`. |
 

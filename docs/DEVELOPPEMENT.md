@@ -415,6 +415,43 @@ consommateurs du web ont besoin des pixels *dans* le bundle : `apps/web/src/asse
 sont les PNG d'`icons/web/`, incorporés en `data:` dans la route du manifeste, et `build.sh` copie
 `icons/web/icon-*.png` dans `web/icons/` du payload.
 
+## Signer l'exécutable Windows
+
+Un `PVScale.exe` tout neuf fait apparaître **« Windows a protégé votre ordinateur »**. C'est
+SmartScreen, et ce n'est pas un défaut du build : le fichier n'est pas signé, et SmartScreen avertit
+pour tout exécutable qu'il n'a jamais vu, signé ou non, tant que cet exécutable n'a pas acquis une
+réputation. Deux choses changent l'issue, et deux seulement :
+
+1. **une signature Authenticode** délivrée par une autorité de certification, qui dit à Windows qui
+   publie le fichier ;
+2. **la réputation**, que Microsoft accumule à partir des téléchargements et des exécutions sans
+   incident. Un certificat OV part de zéro, l'avertissement peut donc survivre un moment ; un
+   certificat EV obtient sa réputation immédiatement. Un certificat auto-signé n'aide à rien — il est
+   non fiable par définition, et Windows le traite plus mal que pas de signature du tout.
+
+Le workflow de release est prêt pour la première : deux secrets de dépôt, et le job Windows signe
+chaque build avant d'en calculer l'empreinte, puis vérifie la signature avec `signtool verify /pa`.
+
+| Secret | Contenu |
+| --- | --- |
+| `WINDOWS_SIGNING_PFX` | le certificat et sa clé privée, en `.pfx` encodé en base64 (`base64 -w0 cert.pfx`) |
+| `WINDOWS_SIGNING_PASSWORD` | le mot de passe du `.pfx` |
+
+Sans eux, l'étape est ignorée et la note de version continue de dire que le fichier n'est pas signé.
+Où trouver un certificat :
+
+- **gratuit pour les projets libres** : [SignPath Foundation](https://signpath.org/) signe les projets
+  à dépôt public dont la licence est éligible (le MIT de PVScale l'est) ; la signature passe alors par
+  leur action GitHub plutôt que par `signtool` ;
+- **payant, à l'année** : un certificat de signature de code OV ou EV chez une AC commerciale. Depuis
+  juin 2023, la clé privée doit vivre dans un jeton matériel ou un HSM en ligne : une CI signe donc
+  par le service de l'AC (DigiCert KeyLocker, Azure Key Vault) plutôt qu'avec un `.pfx` — les deux
+  secrets ci-dessus deviennent alors les identifiants de ce service ;
+- **Azure Trusted Signing**, pour une organisation établie depuis trois ans.
+
+Rien d'autre n'aide. Gonfler l'exécutable, le renommer ou le construire autrement aggrave
+l'avertissement, parce que ce sont les formes que prend un logiciel malveillant.
+
 `--windows-icon` est la seule chose qui ne se cross-compile pas : Bun n'écrit de ressources PE que
 lorsqu'il compile *sous* Windows, et la release construit donc l'exécutable sur un runner
 `windows-latest` — c'est ce qui donne au `.exe` son icône dans l'Explorateur et la barre des tâches.

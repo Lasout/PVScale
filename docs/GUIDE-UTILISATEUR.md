@@ -29,9 +29,12 @@ PVScale se télécharge depuis la page [Releases](https://github.com/Lasout/PVSc
 fichier par système, rien à installer, aucune donnée envoyée à un serveur — l'application est votre
 ordinateur.
 
-- **Windows** : `PVScale.exe`, double-clic. Windows demande une confirmation (« Informations
-  supplémentaires » puis « Exécuter quand même »), parce que le fichier n'est pas signé ; c'est
-  normal et sans risque.
+- **Windows** : `PVScale.exe`, double-clic. Windows affiche « Windows a protégé votre ordinateur » :
+  cliquez sur « Informations supplémentaires », puis « Exécuter quand même ». L'alerte vient de
+  l'absence de certificat de signature de code — SmartScreen prévient pour tout fichier qu'il n'a
+  jamais vu — et elle revient à chaque nouvelle version. C'est normal et sans risque ; si votre
+  navigateur a marqué le fichier, un clic droit sur `PVScale.exe` → Propriétés → « Débloquer » fait
+  disparaître la marque.
 - **Linux** : `PVScale-x86_64.AppImage`. Rendez-le exécutable une fois (`chmod +x`), puis double-clic.
   Si votre système refuse de le monter, lancez-le avec
   `./PVScale-x86_64.AppImage --appimage-extract-and-run`.

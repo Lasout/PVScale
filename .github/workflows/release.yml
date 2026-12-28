@@ -80,6 +80,31 @@ jobs:
         shell: bash
         run: bash tools/desktop/build.sh --target ${{ matrix.target }}
 
+      # Authenticode, when a certificate is configured. Without one the executable is unsigned, and
+      # Windows SmartScreen shows "Windows protected your PC" on a file it has never seen before:
+      # that is a reputation and signature question, not a bug in the build, and no flag of ours can
+      # answer it. Set the two repository secrets and this step signs every release from now on.
+      # Before the checksum, so the published SHA-256 covers what people actually download.
+      - name: Sign the Windows executable
+        if: matrix.target == 'windows' && env.SIGNING_PFX != ''
+        shell: pwsh
+        env:
+          SIGNING_PFX: ${{ secrets.WINDOWS_SIGNING_PFX }}
+          SIGNING_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "signing.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_PFX))
+
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -like "*x64*" } | Select-Object -Last 1
+          if (-not $signtool) { throw "signtool.exe not found: install the Windows SDK on the runner" }
+
+          & $signtool.FullName sign /fd sha256 /td sha256 /tr http://timestamp.digicert.com `
+            /f $pfx /p $env:SIGNING_PASSWORD "${{ matrix.file }}"
+          & $signtool.FullName verify /pa /v "${{ matrix.file }}"
+
+          Remove-Item $pfx -Force
+
       # `sha256sum` is GNU; macOS ships `shasum` instead.
       - name: Checksum
         shell: bash

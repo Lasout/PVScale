@@ -53,6 +53,7 @@ If the `docstral` MCP server is available, use it: it is highly recommended. It 
 
 ## Known traps
 
+- **The SmartScreen prompt is a signature and reputation question.** No build flag answers it: an Authenticode certificate does (see the release workflow's signing step), reputation follows, and nothing else — padding or renaming the executable only makes it look worse. Do not try to work around it in code.
 - `bun run check` does not run the Python tests: the `api` project has no `check` target (only `serve` and `gen-openapi`). Run `bash tools/uv.sh run --all-packages pytest apps/api/tests -q` yourself.
 - `apps/web` carries one pre-existing failing test in `src/root-screens.test.tsx` ("a source's own screens replace the plain ones…"). Do not take it for the consequence of your change, and do not fix it in passing.
 - `apps/api/tests/test_metrics.py` does not collect — a `metric_reader` fixture is missing. Run pytest with `--ignore=apps/api/tests/test_metrics.py` for a clean signal.
