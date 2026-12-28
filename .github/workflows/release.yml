@@ -67,18 +67,22 @@ jobs:
       # need a `.venv` to exist already. `--frozen-lockfile` and `--frozen` keep the runner on the
       # versions the tag pinned.
       - name: Install workspace dependencies
+        shell: bash
         run: |
           bun install --frozen-lockfile
           bash tools/uv.sh sync --all-packages --frozen
 
       - name: Check the tagged commit
+        shell: bash
         run: bun run check
 
       - name: Build the portable ${{ matrix.target }} bundle
+        shell: bash
         run: bash tools/desktop/build.sh --target ${{ matrix.target }}
 
       # `sha256sum` is GNU; macOS ships `shasum` instead.
       - name: Checksum
+        shell: bash
         run: |
           if command -v sha256sum >/dev/null 2>&1; then
             sha256sum "${{ matrix.file }}" > "${{ matrix.file }}.sha256"
