@@ -353,7 +353,9 @@ if [ "$TARGET" = windows ]; then
   fi
 
   mkdir -p "$BUNDLE/python"
-  unzip -q -o "$ARCHIVE" -d "$BUNDLE/python"
+  # Python's own unzip, not `unzip`: the Windows runner's git bash ships no `unzip`, and the script
+  # already requires an interpreter.
+  "$PYTHON" -m zipfile -e "$ARCHIVE" "$BUNDLE/python"
   SITE="$BUNDLE/python/Lib/site-packages"
   mkdir -p "$SITE"
 
