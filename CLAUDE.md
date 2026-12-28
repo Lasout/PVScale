@@ -45,6 +45,8 @@ without `--all-packages` leaves the workspace members out. Keep the `packageMana
   string written inline in a component is a bug. The sentences the calculation writes (verdicts,
   warnings, source notes) come from `apps/api/src/api/solar/messages.py` and follow the request's
   `locale`. A third language is a column in each catalogue, nothing else.
+- **Release notes are English.** The changelog entry of a version is published verbatim as the release
+  notes: write it in English, like `README.md`.
 - **One version, one place.** The root `package.json` holds it; `tools/release.sh` is the only thing
   that moves it, closes the CHANGELOG section, commits, tags and pushes. Never tag by hand.
 - **The credit line stays.** `Made with <3 by Lasout and AI` appears in the interface, in the PDF

@@ -1,119 +1,121 @@
-# Journal des versions
+# Changelog
 
-Toutes les versions notables de PVScale, de la plus récente à la plus ancienne. Le format suit
-[Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet suit le
-[versionnage sémantique](https://semver.org/lang/fr/).
+Every notable release of PVScale, most recent first. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
+[semantic versioning](https://semver.org/).
 
-Une version est un tag Git `vX.Y.Z` sur `master` ; `dist/desktop/PVScale.exe` est reconstruit à partir
-de ce tag avec `bash tools/desktop/build.sh`.
+A release is a Git tag `vX.Y.Z` on `master`; the three portable builds are rebuilt from that tag by
+`bash tools/desktop/build.sh`, on a runner of each system.
+
+_Français : le journal est publié en anglais depuis la 0.2.3 ; l'historique des versions antérieures a
+été traduit tel quel._
 
 ## [Unreleased]
 
-### Ajouté
+### Added
 
-- **Documentation bilingue.** Le README, le guide utilisateur et la documentation technique existent
-  en anglais et en français : `README.md` (anglais, page d'accueil du dépôt) et `README.fr.md`,
-  `docs/USER-GUIDE.md` et `docs/GUIDE-UTILISATEUR.md`, `docs/DEVELOPMENT.md` et
-  `docs/DEVELOPPEMENT.md`. Chaque paire porte une ligne de bascule en tête, et les deux éditions se
-  modifient dans le même commit.
+- **Linux and macOS builds.** `--target linux` produces a real AppImage (desktop entry, icon,
+  `AppRun`) next to the self-extracting binary, and `--target macos` a `.app` bundle with its
+  `Info.plist` and `.icns` icon, ad-hoc signed and zipped. A release now publishes all three systems
+  with their SHA-256, and the workflow builds each one on a runner of its own system, since Linux and
+  macOS pack their own CPython.
+- **Bilingual documentation.** The README, the user guide and the technical documentation now exist in
+  English and in French: `README.md` (English, the repository's front page) and `README.fr.md`,
+  `docs/USER-GUIDE.md` and `docs/GUIDE-UTILISATEUR.md`, `docs/DEVELOPMENT.md` and
+  `docs/DEVELOPPEMENT.md`. Each pair carries a language switch at the top, and both editions change in
+  the same commit.
 
-- **Builds Linux et macOS.** `--target linux` produit une vraie AppImage (entrée de bureau, icône,
-  `AppRun`) à côté du binaire auto-extractible, et `--target macos` un `PVScale.app` signé ad hoc et
-  zippé, avec son `Info.plist` et son icône `.icns`. La release publie les trois systèmes avec leurs
-  empreintes ; le workflow construit chacun sur un runner de son système, puisque Linux et macOS
-  embarquent leur propre CPython.
+### Fixed
 
-### Corrigé
-
-- **Le build de bureau compile avec le Bun épinglé.** `bun build --compile` embarque le runtime de
-  Bun : compilé avec le Bun 1.4.0 de la machine au lieu du 1.4.4 de `packageManager`, l'exécutable
-  pesait 100 Mo et ne correspondait pas à celui de la release (125 Mo). Le script prend désormais la
-  copie vérifiée du cache et s'arrête si elle manque.
+- **The desktop build compiles with the pinned Bun.** `bun build --compile` embeds the Bun runtime: built
+  with the machine's Bun 1.4.0 instead of the 1.4.4 pinned in `packageManager`, the executable weighed
+  100 MB and did not match the one the release publishes (125 MB). The script now takes the verified
+  copy from the cache and stops if it is missing.
+- **The payload archive is written without GNU tar options.** macOS ships bsdtar, which rejects
+  `--sort=name`, so the macOS build stopped at the payload. The archive is now written by Python's
+  `tarfile`, sorted, with no owner and no timestamp, so both systems produce the same archive.
 
 ## [0.2.2] — 2026-12-28
 
-### Ajouté
+### Added
 
-- **Lancement sans la CLI `mistral`.** `bun run dev` (ou `bash tools/dev.sh`) démarre l'API et le
-  serveur de développement du front côte à côte, avec des ports au choix (`--api-port`, `--web-port`)
-  et, sur demande seulement, les migrations de la base (`--migrate`). Ctrl-C arrête les deux, et
-  l'arrêt de l'un arrête l'autre. `mistral dev` reste le lanceur complet, avec les modules `agent` et
-  `worker`.
-- **Téléchargement en un clic.** La page Releases publie `PVScale.exe` et son SHA-256, et le README
-  y renvoie en tête.
+- **Running without the `mistral` CLI.** `bun run dev` (or `bash tools/dev.sh`) starts the API and the
+  web dev server side by side, on ports of your choosing (`--api-port`, `--web-port`) and, only when
+  asked, the database migrations (`--migrate`). Ctrl-C stops both, and one stopping stops the other.
+  `mistral dev` remains the fuller runner, with the `agent` and `worker` modules.
+- **One-click download.** The Releases page publishes `PVScale.exe` and its SHA-256, and the README
+  points at it from the top.
 
-### Corrigé
+### Fixed
 
-- **Le workflow de release n'allait plus jusqu'au bout.** Il installait les dépendances Bun mais pas
-  l'espace de travail Python, alors que `bun run check` y lance des cibles en `uv run --no-sync` :
-  `v0.2.0` et `v0.2.1` se sont arrêtés sur « Failed to spawn », sans jamais construire ni publier
-  l'exécutable.
+- **The release workflow no longer ran to completion.** It installed the Bun dependencies but not the
+  Python workspace, while `bun run check` runs targets through `uv run --no-sync`: `v0.2.0` and
+  `v0.2.1` stopped on "Failed to spawn", without ever building or publishing the executable.
 
 ## [0.2.1] — 2026-12-28
 
-### Corrigé
+### Fixed
 
-- La version portable ouvre l'application dans la langue du navigateur à la première visite : ses
-  pages sont pré-rendues en français, et une négociation unique, côté navigateur, aligne la langue
-  sur celle de la personne quand elle n'a encore rien choisi. Un choix explicite n'est jamais écrasé.
+- The portable build opens the application in the browser's language on the first visit: its pages are
+  pre-rendered in French, and a single browser-side negotiation aligns the language with the reader's
+  when nothing has been chosen yet. An explicit choice is never overridden.
 
 ## [0.2.0] — 2026-12-28
 
-### Ajouté
+### Added
 
-- **Export PDF d'une étude.** Un bouton dans les résultats imprime la simulation en un document clair
-  et paginé — recommandation, devis évalué, chiffres mensuels et journée type, verdicts batterie et
-  tarifs — sans capture d'écran ni bibliothèque : le composeur du navigateur s'en charge, avec une
-  feuille de style d'impression et un en-tête daté.
-- **Application bilingue, français et anglais.** Toute l'interface est traduite (339 clés par langue),
-  la langue se choisit dans l'en-tête et se retient d'une visite à l'autre ; le serveur et la première
-  image du navigateur s'accordent sur la langue, et `<html lang>` la suit. Les nombres, les mois et
-  les heures suivent la même langue (`2 333` / `2,333`, `janv.` / `Jan`).
-- **Phrases du calcul traduites.** Le serveur rédige ses verdicts, ses notes et ses avertissements
-  dans la langue de la demande (`StudyRequest.locale`), via un catalogue de messages unique
+- **PDF export of a study.** A button in the results prints the simulation as a clean, paginated
+  document — recommendation, evaluated quote, monthly figures and typical day, battery and tariff
+  verdicts — with no screenshot and no library: the browser's compositor does the work, with a print
+  stylesheet and a dated header.
+- **Bilingual application, French and English.** The whole interface is translated (339 keys per
+  language), the language is chosen in the header and remembered between visits; the server and the
+  browser's first paint agree on the language, and `<html lang>` follows it. Numbers, months and times
+  follow the same language (`2 333` / `2,333`, `janv.` / `Jan`).
+- **Translated calculation sentences.** The server writes its verdicts, notes and warnings in the
+  request's language (`StudyRequest.locale`), through a single message catalogue
   (`apps/api/src/api/solar/messages.py`).
-- **Gestion des releases.** `bash tools/release.sh X.Y.Z` ferme la section du journal, incrémente la
-  version, commite et pose le tag ; `.github/workflows/release.yml` construit l'exécutable portable
-  sur un runner propre et publie la release GitHub avec son empreinte SHA-256.
+- **Release management.** `bash tools/release.sh X.Y.Z` closes the changelog section, bumps the
+  version, commits and tags; `.github/workflows/release.yml` builds the portable executable on a clean
+  runner and publishes the GitHub release with its SHA-256.
 
-### Modifié
+### Changed
 
-- Le pied de page affiche la version publiée à côté de la ligne de crédit.
+- The footer shows the published version next to the credit line.
 
 ## [0.1.0] — 2026-12-27
 
-Première version publiée : l'application complète, de la saisie du projet à l'évaluation du devis,
-utilisable en ligne comme en fichier exécutable portable.
+First published release: the whole application, from entering the project to evaluating a quote,
+usable online or as a portable executable.
 
-### Ajouté
+### Added
 
-- **Dimensionnement heure par heure.** Production PVGIS 5.3 (Commission européenne) croisée avec la
-  consommation réelle sur une année météo complète, puis comparaison de 12 puissances et 5 tailles de
-  batterie.
-- **Lecture des exports de compteur.** RÉSÉDA (courbe de charge à la demi-heure, relève journalière
-  avec préambule), Enedis, Linky : unités, séparateurs, pas de temps et fuseau du site détectés.
-- **Tarifs réglementés officiels.** Grille CRE en vigueur au 2026-08-01 (Base, Heures Creuses, Tempo),
-  abonnements par kVA, primes et prix d'injection, comparaison des trois options.
-- **Toiture à plusieurs pans**, chacun avec son inclinaison, son orientation et sa part de puissance.
-- **Batterie**, avec son verdict chiffré : énergie déplacée, cycles, valeur nette, retour sur
-  investissement, et la possibilité de charger aux heures creuses (arbitrage Tempo).
-- **Évaluation d'un devis existant** : prix total, puissance et batterie saisis tels quels, pour
-  savoir ce que vaut le devis reçu au lieu de dimensionner une installation théorique.
-- **Graphiques interactifs** : réticule et légende flottante au survol, lecture au clavier (flèches,
-  Début, Fin, Échap), export visuel de l'année, de la journée type et de la courbe de rentabilité.
-- **Application de bureau portable** : `bash tools/desktop/build.sh` produit un unique
-  `PVScale.exe` (Windows x64) embarquant Python, l'API et les pages, sans rien à installer.
-  `--target linux` construit le même paquet pour vérification locale.
-- **Documentation** : [README](README.md), [guide utilisateur](docs/GUIDE-UTILISATEUR.md) illustré et
-  [documentation technique](docs/DEVELOPPEMENT.md).
-- **Licence** MIT avec clause d'attribution des forks ([LICENSE](LICENSE)).
+- **Hour-by-hour sizing.** PVGIS 5.3 production (European Commission) crossed with real consumption
+  over a full weather year, then 12 power ratings and 5 battery sizes compared.
+- **Meter exports read as they are.** RÉSÉDA (half-hourly load curve, daily readings with a preamble),
+  Enedis, Linky: units, delimiters, time steps and site timezone detected.
+- **Official regulated tariffs.** CRE grid in force on 2026-08-01 (Base, Heures Creuses, Tempo),
+  standing charges per kVA, premiums and export price, comparison of the three options.
+- **Multi-plane roofs**, each with its tilt, orientation and share of the power.
+- **Battery**, with its quantified verdict: energy shifted, cycles, net present value, payback, and the
+  option of charging during off-peak hours (Tempo arbitrage).
+- **Evaluation of an existing quote**: total price, power and battery entered as they are, to know what
+  the quote is worth instead of sizing a theoretical installation.
+- **Interactive charts**: crosshair and floating legend on hover, keyboard reading (arrows, Home, End,
+  Escape), visual export of the year, the typical day and the profitability curve.
+- **Portable desktop application**: `bash tools/desktop/build.sh` produces a single `PVScale.exe`
+  (Windows x64) carrying Python, the API and the pages, with nothing to install. `--target linux`
+  builds the same package for local verification.
+- **Documentation**: [README](README.md), illustrated [user guide](docs/USER-GUIDE.md) and
+  [technical documentation](docs/DEVELOPMENT.md).
+- **MIT licence** with a fork attribution clause ([LICENSE](LICENSE)).
 
 ### Notes
 
-- PVGIS indisponible n'est pas une panne : le calcul bascule sur un modèle ciel clair local et
-  l'interface le signale.
-- Les tarifs sont ceux d'une grille datée ; une nouvelle délibération de la CRE demande une mise à
-  jour du dépôt (`apps/api/src/api/solar/tariffs.py`).
+- PVGIS being unavailable is not a failure: the calculation falls back to a local clear-sky model and
+  the interface reports it.
+- The prices come from a dated grid; a new CRE deliberation requires an update of the repository
+  (`apps/api/src/api/solar/tariffs.py`).
 
 [Unreleased]: https://github.com/Lasout/PVScale/compare/v0.2.2...master
 [0.2.2]: https://github.com/Lasout/PVScale/releases/tag/v0.2.2

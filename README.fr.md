@@ -121,7 +121,7 @@ même serveur que le build Windows, qui lui ne se lance que sous Windows.
   écran par écran. _Also in [English](docs/USER-GUIDE.md)._
 - [Documentation technique](docs/DEVELOPPEMENT.md) — architecture, domaine solaire, contrat d'API,
   commandes, build de bureau, release. _Also in [English](docs/DEVELOPMENT.md)._
-- [Journal des versions](CHANGELOG.md) — ce qui a changé, version par version.
+- [Journal des versions](CHANGELOG.md) — ce qui a changé, version par version. _En anglais._
 - [Contribuer une langue](apps/web/src/i18n/README.md) — un dictionnaire par langue, et rien d'autre à
   toucher.
 - [AGENTS.md](AGENTS.md) — les règles de la maison, pour un agent ou un humain qui reprend le dépôt :

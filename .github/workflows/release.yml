@@ -127,17 +127,18 @@ jobs:
           else:
               print(match.group(1).strip())
           print()
-          print("**Trois builds portables, un fichier chacun, rien à installer.** L'exécutable embarque")
-          print("son runtime Python et les pages déjà rendues ; au premier lancement il se décompresse")
-          print("dans le dossier de cache de l'utilisateur, démarre le serveur sur `127.0.0.1:8722` et")
-          print("ouvre le navigateur. Chaque fichier est publié avec son empreinte SHA-256.")
+          print("**Three portable builds, one file each, nothing to install.** Each carries its own")
+          print("Python runtime and the prerendered pages; on first launch it unpacks into the user's cache")
+          print("directory, starts the server on `127.0.0.1:8722` and opens the browser. Every file is")
+          print("published with its SHA-256.")
           print()
-          print("- `PVScale.exe` — Windows x64.")
-          print("- `PVScale-x86_64.AppImage` — Linux x86_64. `chmod +x` puis double-clic ; sur une machine")
-          print("  sans FUSE, `./PVScale-x86_64.AppImage --appimage-extract-and-run`.")
-          print("- `PVScale-macos-arm64.zip` — macOS Apple Silicon : y décompresser `PVScale.app`. La")
-          print("  signature est ad-hoc et non notariée, donc Gatekeeper demande un clic droit → Ouvrir la")
-          print("  première fois, ou `xattr -dr com.apple.quarantine PVScale.app`.")
+          print("| System | File | First launch |")
+          print("| --- | --- | --- |")
+          print("| Windows x64 | `PVScale.exe` | Double-click. Unsigned, so SmartScreen asks once. |")
+          print("| Linux x86_64 | `PVScale-x86_64.AppImage` | `chmod +x`, then double-click; without FUSE,"
+                 " `--appimage-extract-and-run`. |")
+          print("| macOS Apple Silicon | `PVScale-macos-arm64.zip` | Unzip, then right-click → Open on"
+                 " `PVScale.app`: ad-hoc signed, not notarised. |")
           print()
           print("Made with <3 by Lasout and AI")
           PY
