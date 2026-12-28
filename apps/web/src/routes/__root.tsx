@@ -6,13 +6,15 @@ import {
   Scripts,
   createRootRouteWithContext,
   useRouteContext,
+  useRouter,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 
 import { DEFAULT_APP_NAME } from "@/app-name";
-import { resolveLocale } from "@/i18n/locale";
-import { I18nProvider } from "@/i18n/provider";
+import { cookieValue, localeCookie, resolveLocale } from "@/i18n/locale";
+import { I18nProvider, useI18n } from "@/i18n/provider";
 import { useRootTexts } from "@/root-screens";
 import { contributedRootScreens } from "@/root-screens-source";
 import { APP_VERSION, PROJECT_URL } from "@/version";
@@ -56,6 +58,34 @@ const CreditFooter = () => (
  * with, so hydration never swaps one language for another. `router.invalidate()` re-runs that
  * `beforeLoad`, which is how the language switch repaints the page in place.
  */
+/**
+ * The portable build serves prerendered files: their markup, and the locale the router carries into
+ * the first render, were decided at build time with no reader in front of them. A reader who chose a
+ * language (there is a cookie) is never overridden; a reader who has not is re-negotiated once
+ * against the browser's own preference, which is what makes an English browser start in English.
+ */
+const NegotiateLocale = (): null => {
+  const router = useRouter();
+  const { locale } = useI18n();
+
+  useEffect(() => {
+    if (cookieValue(document.cookie) !== undefined) {
+      return;
+    }
+
+    const preferred = resolveLocale(navigator.languages?.[0] ?? navigator.language);
+
+    if (preferred === locale) {
+      return;
+    }
+
+    document.cookie = localeCookie(preferred);
+    void router.invalidate();
+  }, [locale, router]);
+
+  return null;
+};
+
 const LocaleScope = ({ children }: { children: ReactNode }) => {
   const locale = useRouteContext({
     from: "__root__",
@@ -63,7 +93,12 @@ const LocaleScope = ({ children }: { children: ReactNode }) => {
     select: (context): string | undefined => context.locale,
   });
 
-  return <I18nProvider locale={resolveLocale(locale)}>{children}</I18nProvider>;
+  return (
+    <I18nProvider locale={resolveLocale(locale)}>
+      <NegotiateLocale />
+      {children}
+    </I18nProvider>
+  );
 };
 
 /**

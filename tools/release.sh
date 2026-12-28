@@ -104,7 +104,7 @@ text = io.open(path, encoding="utf-8").read()
 # `## [Unreleased]` opens above it.
 closed, count = re.subn(
     r"^## \[Unreleased\]\s*$",
-    f"## [Unreleased]\n\n## [{version}] — {today}",
+    f"## [Unreleased]\n\n## [{version}] — {today}\n",
     text,
     count=1,
     flags=re.MULTILINE,

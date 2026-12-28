@@ -408,7 +408,9 @@ portable, tout le calcul se fait dans le processus local, sur `127.0.0.1`.
 L'application parle français et anglais. Le bouton **FR | EN**, en haut à droite, change la langue de
 toute l'interface : libellés, aides, légendes des graphiques, noms des mois, séparateurs de milliers.
 Votre choix est mémorisé pour les visites suivantes, et il ne recharge pas la page : le formulaire
-reste rempli et le défilement ne bouge pas.
+reste rempli et le défilement ne bouge pas. À la première visite, l'application suit la langue de
+votre navigateur : un navigateur en anglais ouvre la page en anglais, un navigateur en français en
+français.
 
 Les phrases que le calcul rédige lui-même — verdict de la batterie, verdict du devis, notes sur la
 source de production, avertissements de lecture d'un fichier — suivent la même langue, parce que

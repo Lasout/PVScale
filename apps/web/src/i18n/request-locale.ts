@@ -26,7 +26,12 @@ const requestLanguage = createIsomorphicFn()
     (): RequestLanguage => ({
       // The cookie the server wrote, or the one the switch wrote: never anything else.
       cookie: typeof document === "undefined" ? undefined : document.cookie,
-      acceptLanguage: undefined,
+      // A page served as a file — the portable build's prerendered pages — carries no
+      // `Accept-Language` decision, so the browser's own preference stands in for the request's.
+      acceptLanguage:
+        typeof navigator === "undefined"
+          ? undefined
+          : (navigator.languages?.[0] ?? navigator.language),
     })
   );
 

@@ -9,7 +9,14 @@ de ce tag avec `bash tools/desktop/build.sh`.
 
 ## [Unreleased]
 
+### Corrigé
+
+- La version portable ouvre l'application dans la langue du navigateur à la première visite : ses
+  pages sont pré-rendues en français, et une négociation unique, côté navigateur, aligne la langue
+  sur celle de la personne quand elle n'a encore rien choisi. Un choix explicite n'est jamais écrasé.
+
 ## [0.2.0] — 2026-12-28
+
 ### Ajouté
 
 - **Export PDF d'une étude.** Un bouton dans les résultats imprime la simulation en un document clair
