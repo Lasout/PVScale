@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { locationReverse, locationSearch } from "@/api/generated/sdk.gen";
 import type { LocationHit } from "@/api/generated/types.gen";
 import { unwrap } from "@/api/unwrap";
-import { formatNumber } from "@/components/format";
 import { Button, Callout, Field, Spinner, TextInput } from "@/components/ui";
+import { useI18n } from "@/i18n/provider";
 
 export interface Site {
   readonly latitude: number;
@@ -35,6 +35,7 @@ export const LocationPicker = ({
   readonly site: Site;
   readonly onChange: (site: Site) => void;
 }) => {
+  const { t, format } = useI18n();
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [locating, setLocating] = useState(false);
@@ -69,7 +70,7 @@ export const LocationPicker = ({
     },
     onError: () => {
       setLocating(false);
-      setGeoError("Aucune adresse connue pour cette position : utilisez la latitude et la longitude.");
+      setGeoError(t("location.errorUnknown"));
     },
   });
 
@@ -77,7 +78,7 @@ export const LocationPicker = ({
     setGeoError(null);
 
     if (typeof navigator === "undefined" || navigator.geolocation === undefined) {
-      setGeoError("Ce navigateur ne partage pas de position.");
+      setGeoError(t("location.errorUnsupported"));
       return;
     }
     setLocating(true);
@@ -87,12 +88,12 @@ export const LocationPicker = ({
           latitude: Number(position.coords.latitude.toFixed(5)),
           longitude: Number(position.coords.longitude.toFixed(5)),
         };
-        onChange({ ...point, label: "Position actuelle" });
+        onChange({ ...point, label: t("location.current") });
         reverse.mutate(point);
       },
       () => {
         setLocating(false);
-        setGeoError("Position refusée ou indisponible : cherchez votre adresse, ou saisissez les coordonnées.");
+        setGeoError(t("location.errorDenied"));
       },
       { timeout: 10_000, maximumAge: 60_000 }
     );
@@ -103,9 +104,9 @@ export const LocationPicker = ({
   return (
     <div className="flex flex-col gap-4">
       <Field
-        label="Adresse, ville ou code postal"
+        label={t("location.label")}
         htmlFor="site-query"
-        hint="La recherche se fait sur la base d'adresses française, puis OpenStreetMap hors de France."
+        hint={t("location.hint")}
       >
         <div className="flex gap-2">
           <div className="min-w-0 flex-1">
@@ -113,17 +114,17 @@ export const LocationPicker = ({
               id="site-query"
               value={query}
               onChange={setQuery}
-              placeholder="12 rue de la République, Lyon"
+              placeholder={t("location.placeholder")}
               autoComplete="postal-code"
             />
           </div>
           <Button variant="ghost" onClick={locate} disabled={locating}>
-            {locating ? <Spinner label="Localisation…" /> : "Ma position"}
+            {locating ? <Spinner label={t("location.locating")} /> : t("location.locate")}
           </Button>
         </div>
       </Field>
 
-      {isFetching && debounced.length >= 3 ? <Spinner label="Recherche d'adresses…" /> : null}
+      {isFetching && debounced.length >= 3 ? <Spinner label={t("location.searching")} /> : null}
 
       {results.length === 0 ? null : (
         <ul className="flex flex-col gap-1.5">
@@ -139,7 +140,7 @@ export const LocationPicker = ({
               >
                 <span className="block truncate">{hit.label}</span>
                 <span className="block text-[11px] tabular-nums text-slate-500">
-                  {formatNumber(hit.latitude, 4)} · {formatNumber(hit.longitude, 4)}
+                  {format.number(hit.latitude, 4)} · {format.number(hit.longitude, 4)}
                 </span>
               </button>
             </li>
@@ -150,12 +151,12 @@ export const LocationPicker = ({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
         <p className="text-[13px] font-medium text-slate-100">{site.label}</p>
         <p className="text-[12px] tabular-nums text-slate-400">
-          {formatNumber(site.latitude, 4)}° N · {formatNumber(site.longitude, 4)}° E
+          {format.number(site.latitude, 4)}° N · {format.number(site.longitude, 4)}° E
         </p>
       </div>
 
       {geoError === null ? null : (
-        <Callout tone="warn" title="Localisation">
+        <Callout tone="warn" title={t("location.title")}>
           {geoError}
         </Callout>
       )}

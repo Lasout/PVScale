@@ -5,11 +5,14 @@ import {
   HeadContent,
   Scripts,
   createRootRouteWithContext,
+  useRouteContext,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import type { ReactNode } from "react";
 
 import { DEFAULT_APP_NAME } from "@/app-name";
+import { resolveLocale } from "@/i18n/locale";
+import { I18nProvider } from "@/i18n/provider";
 import { useRootTexts } from "@/root-screens";
 import { contributedRootScreens } from "@/root-screens-source";
 import { APP_VERSION, PROJECT_URL } from "@/version";
@@ -48,6 +51,22 @@ const CreditFooter = () => (
 );
 
 /**
+ * The language every component below reads. It comes from the root route's context, which
+ * `beforeLoad` filled from the request before the first render — the same answer the server rendered
+ * with, so hydration never swaps one language for another. `router.invalidate()` re-runs that
+ * `beforeLoad`, which is how the language switch repaints the page in place.
+ */
+const LocaleScope = ({ children }: { children: ReactNode }) => {
+  const locale = useRouteContext({
+    from: "__root__",
+    // Absent when `beforeLoad` threw, or in a hand-built test router: French is then the answer.
+    select: (context): string | undefined => context.locale,
+  });
+
+  return <I18nProvider locale={resolveLocale(locale)}>{children}</I18nProvider>;
+};
+
+/**
  * The HTML document. Layout belongs in a layout route, not here: wrap pages in a pathless
  * `routes/_<name>.tsx` so a page can opt out of it by living outside that directory.
  *
@@ -65,17 +84,21 @@ const RootDocument = ({ children }: { children: ReactNode }) => {
         <HeadContent />
       </head>
       <body>
-        {children}
+        <LocaleScope>{children}</LocaleScope>
         <CreditFooter />
-        <TanStackDevtools
-          plugins={[
-            {
-              name: "TanStack Router",
-              render: <TanStackRouterDevtoolsPanel />,
-            },
-            { name: "TanStack Query", render: <ReactQueryDevtoolsPanel /> },
-          ]}
-        />
+        {/* The devtools overlay is a development aid, never part of a document: the box around it
+            keeps it off a printed page, whatever markup the panels render. */}
+        <div className="no-print">
+          <TanStackDevtools
+            plugins={[
+              {
+                name: "TanStack Router",
+                render: <TanStackRouterDevtoolsPanel />,
+              },
+              { name: "TanStack Query", render: <ReactQueryDevtoolsPanel /> },
+            ]}
+          />
+        </div>
         <Scripts />
       </body>
     </html>

@@ -401,6 +401,36 @@ n'est conservé : ni le fichier, ni le résultat. Seules deux choses sortent de 
 de production vers PVGIS et la recherche d'adresse — et aucune ne contient votre fichier. En version
 portable, tout le calcul se fait dans le processus local, sur `127.0.0.1`.
 
+## 7. Changer de langue
+
+![Le choix de la langue dans l'en-tête](img/17-langue.png)
+
+L'application parle français et anglais. Le bouton **FR | EN**, en haut à droite, change la langue de
+toute l'interface : libellés, aides, légendes des graphiques, noms des mois, séparateurs de milliers.
+Votre choix est mémorisé pour les visites suivantes, et il ne recharge pas la page : le formulaire
+reste rempli et le défilement ne bouge pas.
+
+Les phrases que le calcul rédige lui-même — verdict de la batterie, verdict du devis, notes sur la
+source de production, avertissements de lecture d'un fichier — suivent la même langue, parce que
+l'application les demande dans la langue choisie. Les messages d'erreur d'un fichier illisible, eux,
+restent en français : ils s'adressent à la personne qui corrige le fichier.
+
+![La même page en anglais](img/18-anglais.png)
+
+## 8. Exporter en PDF
+
+![Le bouton d'export dans les résultats](img/19-export-pdf.png)
+
+Le bouton **Exporter en PDF**, en haut des résultats, prépare une version imprimable de l'étude : fond
+clair, une carte par bloc sans coupure au milieu d'une page, les graphiques redimensionnés à la
+largeur du papier, un en-tête daté qui rappelle le site, la version de l'application et la ligne de
+crédit. Le formulaire, les menus et les aides de survol disparaissent : il reste l'étude.
+
+Le navigateur ouvre alors sa propre fenêtre d'impression ; choisissez « Enregistrer au format PDF »
+comme imprimante. Sur une étude complète, comptez quatre à huit pages A4. Le fichier obtenu ne
+contient que des chiffres et des dessins : aucune ressource n'est chargée à distance, il s'ouvre donc
+hors ligne et s'archive sans dépendre de l'application.
+
 ## Aide-mémoire
 
 | Mot | Ce qu'il veut dire ici |

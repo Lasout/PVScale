@@ -9,8 +9,12 @@ import { formatNumber } from "@/components/format";
  * under the pointer.
  */
 
-/** The card surface every panel is built from. */
-const SURFACE = "rounded-3xl border border-white/10 bg-white/[0.04] backdrop-blur-sm";
+/**
+ * The card surface every panel is built from. `pv-card` paints nothing: it is the handle the print
+ * stylesheet (`index.css`) uses to give a card a white sheet, a hairline border and the promise
+ * that it will not be cut across two pages.
+ */
+const SURFACE = "pv-card rounded-3xl border border-white/10 bg-white/[0.04] backdrop-blur-sm";
 
 /** The one focus treatment of the app. */
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60";
@@ -78,12 +82,17 @@ export const Card = (props: {
   );
 };
 
-/** A card heading: an optional eyebrow, the title, an optional hint and an optional right slot. */
+/**
+ * A card heading: an optional eyebrow, the title, an optional hint and an optional right slot.
+ * `hideHintInPrint` drops the hint on paper, for the hints that teach a pointer gesture a sheet
+ * cannot answer ("hover a month…").
+ */
 export const SectionTitle = (props: {
   readonly eyebrow?: string;
   readonly title: string;
   readonly hint?: string;
   readonly right?: ReactNode;
+  readonly hideHintInPrint?: boolean;
 }): ReactElement => (
   <div className="flex flex-wrap items-start justify-between gap-3">
     <div className="flex min-w-0 flex-col gap-1">
@@ -94,7 +103,13 @@ export const SectionTitle = (props: {
       )}
       <h2 className="text-lg leading-tight font-semibold text-slate-100">{props.title}</h2>
       {props.hint === undefined ? null : (
-        <p className="text-[13px] leading-snug text-slate-400">{props.hint}</p>
+        <p
+          className={`text-[13px] leading-snug text-slate-400 ${
+            props.hideHintInPrint === true ? "no-print" : ""
+          }`}
+        >
+          {props.hint}
+        </p>
       )}
     </div>
     {props.right === undefined ? null : <div className="shrink-0">{props.right}</div>}

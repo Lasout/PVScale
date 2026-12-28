@@ -253,16 +253,39 @@ lui-même (pages, actifs hachés, chemins d'API, 404, remontée de chemin, manif
 
 ## Versionner une release
 
-1. **La version** : `package.json` à la racine, et nulle part ailleurs. `tools/desktop/build.sh` et
-   `apps/web/vite.config.ts` la lisent tous les deux de là.
-2. **`CHANGELOG.md`** : une section `## [X.Y.Z] — AAAA-MM-JJ`, sous « Ajouté / Modifié / Corrigé »,
-   plus le lien de comparaison en bas de fichier.
-3. **Commit**, puis `git tag vX.Y.Z`.
-4. **Push du tag** — la version publiée est le tag lui-même ; `dist/desktop/PVScale.exe` est
-   reconstruit à partir de là avec `bash tools/desktop/build.sh`.
+Une version est un numéro, un paragraphe de journal, un commit et un tag ; le script fait les quatre
+d'un coup, et le tag déclenche la publication.
 
-Le déploiement, lui, passe par `mistral deploy` : il déploie le commit poussé, donc commitez et
-poussez d'abord.
+```bash
+# 1. Décrire ce qui change, sous la section déjà présente en haut du journal
+$EDITOR CHANGELOG.md        # ## [Unreleased]
+
+# 2. Vérifier ce que le script ferait
+bash tools/release.sh 0.2.0 --dry-run
+
+# 3. Publier : version, journal, commit, tag, push du commit et du tag
+bash tools/release.sh 0.2.0 --push
+```
+
+Ce que `tools/release.sh` fait, dans l'ordre :
+
+1. Refuse un arbre de travail sale, une version qui n'est pas `X.Y.Z`, et un tag déjà existant.
+2. Ferme la section `## [Unreleased]` du journal en `## [X.Y.Z] — AAAA-MM-JJ`, en ouvre une neuve, et
+   met à jour les liens de comparaison en bas de fichier.
+3. Écrit la version dans `package.json` à la racine — le seul endroit où elle vit : `vite.config.ts`
+   la lit au build, `tools/desktop/build.sh` l'inscrit dans l'exécutable, et le pied de page de
+   l'application l'affiche.
+4. Commite (`chore(release): vX.Y.Z`) et pose un tag annoté `vX.Y.Z`.
+5. Avec `--push`, pousse le commit et le tag.
+
+Le tag prend la suite : `.github/workflows/release.yml` construit `dist/desktop/PVScale.exe` sur un
+runner propre, vérifie le commit (`bun run check`), écrit une empreinte SHA-256, rédige la note de
+version à partir de l'entrée du journal, et publie la release GitHub avec l'exécutable en pièce
+jointe. Rien n'est téléversé depuis la machine qui prépare la version, et l'exécutable publié vient
+toujours du commit tagué.
+
+Le déploiement de l'application en ligne reste distinct : `mistral deploy` déploie le commit poussé,
+donc commitez et poussez avant de déployer.
 
 ## Licence et attribution
 

@@ -14,8 +14,9 @@ import type {
   StudyResponse,
 } from "@/api/generated/types.gen";
 import { unwrap } from "@/api/unwrap";
-import { formatKwh, formatKwhCapacity, formatEur } from "@/components/format";
+import { LocaleSwitch } from "@/components/locale-switch";
 import { LocationPicker } from "@/components/location-picker";
+import { PrintHeader } from "@/components/print-header";
 import type { Site } from "@/components/location-picker";
 import { StudyResults } from "@/components/study-results";
 import type { Criterion } from "@/components/study-results";
@@ -33,6 +34,8 @@ import {
   Stat,
   Toggle,
 } from "@/components/ui";
+import type { MessageKey } from "@/i18n";
+import { useI18n } from "@/i18n/provider";
 
 type ConsumptionMode = "profile" | "annual" | "csv";
 type CsvUnit = "auto" | "w" | "kw" | "wh" | "kwh_step" | "kwh_index";
@@ -43,39 +46,53 @@ const DEFAULT_SITE: Site = {
   label: "Lyon, Rhône",
 };
 
-const AZIMUTHS = [
-  { value: "-90", label: "Est" },
-  { value: "-45", label: "Sud-est" },
-  { value: "0", label: "Sud" },
-  { value: "45", label: "Sud-ouest" },
-  { value: "90", label: "Ouest" },
-] as const;
+/** The orientations the form offers, each with the key of the word it reads as. */
+const AZIMUTHS: readonly { readonly value: string; readonly label: MessageKey }[] = [
+  { value: "-90", label: "form.azimuth.east" },
+  { value: "-45", label: "form.azimuth.southEast" },
+  { value: "0", label: "form.azimuth.south" },
+  { value: "45", label: "form.azimuth.southWest" },
+  { value: "90", label: "form.azimuth.west" },
+];
 
-const OPTION_HINTS: Record<TariffOption, string> = {
-  base: "Un seul prix du kWh",
-  hphc: "8 h creuses par jour",
-  tempo: "300 j bleus, 43 blancs, 22 rouges",
+const OPTION_HINTS: Record<TariffOption, MessageKey> = {
+  base: "form.tariff.optionBaseHint",
+  hphc: "form.tariff.optionHphcHint",
+  tempo: "form.tariff.optionTempoHint",
 };
 
-const MODE_HINTS: Record<ConsumptionMode, string> = {
-  profile: "profil reconstitué",
-  annual: "consommation annuelle seule",
-  csv: "export du compteur",
+const MODE_HINTS: Record<ConsumptionMode, MessageKey> = {
+  profile: "form.mode.profileHint",
+  annual: "form.mode.annualHint",
+  csv: "form.mode.csvHint",
 };
 
-const CSV_UNIT_LABELS: Record<string, string> = {
-  w: "puissance en W",
-  kw: "puissance en kW",
-  wh: "énergie en Wh par pas",
-  kwh_step: "énergie en kWh par pas",
-  kwh_index: "index de compteur en kWh",
+/** What the file analysis says it recognised as the unit of a value. */
+const DETECTED_UNIT_LABELS: Record<string, MessageKey> = {
+  w: "form.csv.detected.w",
+  kw: "form.csv.detected.kw",
+  wh: "form.csv.detected.wh",
+  kwh_step: "form.csv.detected.kwhStep",
+  kwh_index: "form.csv.detected.kwhIndex",
 };
 
-const CRITERIA = [
-  { value: "coverage", label: "Couverture", hint: "la plus grande taille rentable" },
-  { value: "npv", label: "Valeur", hint: "le meilleur gain sur 25 ans" },
-  { value: "payback", label: "Retour", hint: "le remboursement le plus rapide" },
-] as const;
+const CRITERIA: readonly {
+  readonly value: Criterion;
+  readonly label: MessageKey;
+  readonly hint: MessageKey;
+}[] = [
+  {
+    value: "coverage",
+    label: "form.install.criterionCoverage",
+    hint: "form.install.criterionCoverageHint",
+  },
+  { value: "npv", label: "form.install.criterionNpv", hint: "form.install.criterionNpvHint" },
+  {
+    value: "payback",
+    label: "form.install.criterionPayback",
+    hint: "form.install.criterionPaybackHint",
+  },
+];
 
 /** One roof plane as the form holds it: degrees, and a share in whole percent. */
 interface Plane {
@@ -86,11 +103,15 @@ interface Plane {
 
 const FIRST_PLANE: Plane = { tilt: 30, azimuth: 0, share: 100 };
 
-const toPlaneSpec = (plane: Plane, index: number) => ({
+/**
+ * A plane as the API takes it. Its label is a word the reader will see again in the source note, so
+ * it comes from the page's language like every other word.
+ */
+const toPlaneSpec = (plane: Plane, label: string) => ({
   tilt_deg: plane.tilt,
   azimuth_deg: plane.azimuth,
   share: plane.share / 100,
-  label: `Pan ${index + 1}`,
+  label,
 });
 
 const previewQuery = (site: Site, planes: readonly Plane[], year: number) =>
@@ -102,7 +123,9 @@ const previewQuery = (site: Site, planes: readonly Plane[], year: number) =>
           body: {
             location: { latitude: site.latitude, longitude: site.longitude, label: site.label },
             plant: {
-              planes: planes.map((plane, index) => toPlaneSpec(plane, index)),
+              planes: planes.map((plane, index) =>
+                toPlaneSpec(plane, `Pan ${String(index + 1)}`)
+              ),
               system_losses_pct: 14,
               mounting: "free",
             },
@@ -152,34 +175,42 @@ const SolarMark = () => (
   </span>
 );
 
-const Header = ({ catalog }: { readonly catalog: Catalog | undefined }) => (
-  <header className="sticky top-0 z-20 border-b border-white/5 bg-[#070b16]/80 backdrop-blur-xl">
-    <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-      <div className="flex items-center gap-3">
-        <SolarMark />
-        <div className="flex flex-col">
-          <span className="text-[15px] leading-none font-semibold tracking-tight text-slate-100">
-            PVScale
-          </span>
-          <span className="text-[11px] text-slate-500">dimensionnement photovoltaïque</span>
+const Header = ({ catalog }: { readonly catalog: Catalog | undefined }) => {
+  const { t } = useI18n();
+
+  return (
+    <header className="no-print sticky top-0 z-20 border-b border-white/5 bg-[#070b16]/80 backdrop-blur-xl">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <div className="flex items-center gap-3">
+          <SolarMark />
+          <div className="flex flex-col">
+            <span className="text-[15px] leading-none font-semibold tracking-tight text-slate-100">
+              PVScale
+            </span>
+            <span className="text-[11px] text-slate-500">{t("app.tagline")}</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <Chip tone="neutral">
+            {t("header.tariffs", {
+              date: catalog === undefined ? "…" : catalog.effective_date,
+            })}
+          </Chip>
+          <a
+            href="/methode"
+            className="rounded-xl border border-white/10 px-3 py-1.5 text-[12px] text-slate-300 transition-colors hover:border-amber-300/40 hover:text-amber-100 focus-visible:ring-2 focus-visible:ring-amber-300/60 focus-visible:outline-none"
+          >
+            {t("app.methodTitle")}
+          </a>
+          <LocaleSwitch />
         </div>
       </div>
-      <div className="flex items-center gap-3">
-        <Chip tone="neutral">
-          tarifs {catalog === undefined ? "…" : catalog.effective_date}
-        </Chip>
-        <a
-          href="/methode"
-          className="rounded-xl border border-white/10 px-3 py-1.5 text-[12px] text-slate-300 transition-colors hover:border-amber-300/40 hover:text-amber-100 focus-visible:ring-2 focus-visible:ring-amber-300/60 focus-visible:outline-none"
-        >
-          Méthode &amp; sources
-        </a>
-      </div>
-    </div>
-  </header>
-);
+    </header>
+  );
+};
 
 const StudyPage = () => {
+  const { t, format, locale } = useI18n();
   const [site, setSite] = useState<Site>(DEFAULT_SITE);
   const [planes, setPlanes] = useState<readonly Plane[]>([FIRST_PLANE]);
 
@@ -217,6 +248,9 @@ const StudyPage = () => {
   const [quoteBattery, setQuoteBattery] = useState(0);
 
   const [study, setStudy] = useState<StudyResponse | null>(null);
+  // When the answer arrived: `StudyResponse` carries no date of its own, and the printed sheet
+  // names the day it was asked for.
+  const [studyAt, setStudyAt] = useState<Date | null>(null);
 
   const year = 2021;
   const catalog = useQuery(tariffsQuery);
@@ -232,6 +266,8 @@ const StudyPage = () => {
             csv_unit: csvUnit,
             location: { latitude: site.latitude, longitude: site.longitude, label: site.label },
             annual_kwh: annualEdited ? annualKwh : null,
+            // The warnings this answers with are sentences: the API writes them in this language.
+            locale,
           },
           throwOnError: true,
         })
@@ -255,6 +291,7 @@ const StudyPage = () => {
     mutationFn: async (body: StudyRequest) => unwrap(studyRun({ body, throwOnError: true })),
     onSuccess: (result) => {
       setStudy(result);
+      setStudyAt(new Date());
       document.getElementById("resultats")?.scrollIntoView({ behavior: "smooth", block: "start" });
     },
   });
@@ -353,9 +390,14 @@ const StudyPage = () => {
       depth_of_discharge: 0.9,
     };
     run.mutate({
+      // The verdicts, the notes and the warnings this answers with are sentences the API writes:
+      // it gets the page's language so they arrive in it, figures included.
+      locale,
       location: { latitude: site.latitude, longitude: site.longitude, label: site.label },
       plant: {
-        planes: planes.map((plane, index) => toPlaneSpec(plane, index)),
+        planes: planes.map((plane, index) =>
+          toPlaneSpec(plane, t("form.location.planeName", { index: format.number(index + 1) }))
+        ),
         system_losses_pct: 14,
         mounting: "free",
         inverter_kw: null,
@@ -395,42 +437,44 @@ const StudyPage = () => {
 
   const previewSource = preview.data?.source;
   const perKwc = preview.data?.annual_kwh_per_kwp;
+  const detectedUnit = csvReport?.consumption.detected_unit;
+  const detectedUnitKey = detectedUnit === undefined ? undefined : DETECTED_UNIT_LABELS[detectedUnit];
 
   return (
     <div className="min-h-full text-slate-100">
       <Header catalog={catalog.data} />
 
       <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6">
-        <section className="flex flex-col gap-4">
+        {study === null || studyAt === null ? null : <PrintHeader site={site.label} at={studyAt} />}
+
+        {/* The hero introduces the form: on paper the study is the document, so it starts here. */}
+        <section className="no-print flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Chip tone="solar">PVGIS · Commission européenne</Chip>
-            <Chip tone="money">tarifs réglementés CRE</Chip>
-            <Chip tone="battery">simulation horaire sur un an</Chip>
+            <Chip tone="solar">{t("hero.chip.pvgis")}</Chip>
+            <Chip tone="money">{t("hero.chip.tariffs")}</Chip>
+            <Chip tone="battery">{t("hero.chip.simulation")}</Chip>
           </div>
           <h1 className="max-w-3xl text-balance text-4xl leading-[1.05] font-semibold tracking-tight sm:text-5xl">
-            Dimensionnez votre installation solaire,{" "}
+            {t("hero.title")}
             <span className="bg-linear-to-r from-amber-300 via-amber-400 to-orange-500 bg-clip-text text-transparent">
-              chiffres à l'appui
+              {t("hero.titleAccent")}
             </span>
           </h1>
-          <p className="max-w-2xl text-[15px] leading-relaxed text-slate-400">
-            Votre toiture, votre consommation réelle, votre tarif EDF et le prix du devis. Le calcul
-            croise les trois heure par heure sur une année météo complète, puis compare chaque
-            puissance et chaque batterie.
-          </p>
+          <p className="max-w-2xl text-[15px] leading-relaxed text-slate-400">{t("hero.intro")}</p>
         </section>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_336px]">
-          <div className="flex flex-col gap-5">
+          {/* The form is what the reader typed: the sheet keeps its results, not the fields. */}
+          <div className="no-print flex flex-col gap-5">
             <Card as="section">
               <SectionTitle
-                eyebrow="1 · Localisation et pans"
-                title="Où sera l'installation"
-                hint="La position décide de l'ensoleillement ; l'inclinaison et l'orientation de chaque pan, de ce qu'on en capte."
+                eyebrow={t("form.location.eyebrow")}
+                title={t("form.location.title")}
+                hint={t("form.location.hint")}
                 right={
                   planes.length >= 4 ? null : (
                     <Button variant="ghost" onClick={addPlane}>
-                      + Un pan
+                      {t("form.location.addPlane")}
                     </Button>
                   )
                 }
@@ -445,7 +489,12 @@ const StudyPage = () => {
                   >
                     <div className="flex items-center justify-between gap-3">
                       <p className="text-[11px] font-medium tracking-[0.2em] text-amber-300/80 uppercase">
-                        {planes.length > 1 ? `Pan ${index + 1} · ${plane.share} %` : "Toiture"}
+                        {planes.length > 1
+                          ? t("form.location.plane", {
+                              index: format.number(index + 1),
+                              share: format.number(plane.share),
+                            })
+                          : t("form.location.roof")}
                       </p>
                       {planes.length > 1 ? (
                         <button
@@ -455,17 +504,17 @@ const StudyPage = () => {
                           }}
                           className="rounded-lg px-2 py-1 text-[12px] text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-rose-300 focus-visible:ring-2 focus-visible:ring-amber-300/60 focus-visible:outline-none"
                         >
-                          Retirer
+                          {t("form.location.remove")}
                         </button>
                       ) : null}
                     </div>
                     <Field
-                      label="Inclinaison"
-                      htmlFor={`tilt-${index}`}
-                      hint="30° est le standard d'une toiture en pente ; 0° pour un toit plat, 60-70° pour un pan très pentu."
+                      label={t("form.location.tilt")}
+                      htmlFor={`tilt-${String(index)}`}
+                      hint={t("form.location.tiltHint")}
                     >
                       <Slider
-                        id={`tilt-${index}`}
+                        id={`tilt-${String(index)}`}
                         value={plane.tilt}
                         onChange={(value) => {
                           updatePlane(index, { tilt: value });
@@ -476,11 +525,17 @@ const StudyPage = () => {
                         unit="°"
                       />
                     </Field>
-                    <Field label="Orientation" hint="Au sens PVGIS : 0° plein sud.">
+                    <Field
+                      label={t("form.location.orientation")}
+                      hint={t("form.location.orientationHint")}
+                    >
                       <Segmented
-                        id={`azimuth-${index}`}
+                        id={`azimuth-${String(index)}`}
                         value={String(plane.azimuth)}
-                        options={AZIMUTHS.map((entry) => ({ value: entry.value, label: entry.label }))}
+                        options={AZIMUTHS.map((entry) => ({
+                          value: entry.value,
+                          label: t(entry.label),
+                        }))}
                         onChange={(value) => {
                           updatePlane(index, { azimuth: Number(value) });
                         }}
@@ -488,12 +543,12 @@ const StudyPage = () => {
                     </Field>
                     {planes.length > 1 ? (
                       <Field
-                        label="Part de la puissance"
-                        htmlFor={`share-${index}`}
-                        hint="Les autres pans se partagent le reste. Le total des puissances se répartit au prorata."
+                        label={t("form.location.share")}
+                        htmlFor={`share-${String(index)}`}
+                        hint={t("form.location.shareHint")}
                       >
                         <Slider
-                          id={`share-${index}`}
+                          id={`share-${String(index)}`}
                           value={plane.share}
                           onChange={(value) => {
                             setShare(index, value);
@@ -512,18 +567,18 @@ const StudyPage = () => {
 
             <Card as="section">
               <SectionTitle
-                eyebrow="2 · Consommation"
-                title="Ce que vous consommez déjà"
-                hint="Un export Linky ou Enedis donne le meilleur résultat : il porte vos heures, pas une moyenne."
+                eyebrow={t("form.consumption.eyebrow")}
+                title={t("form.consumption.title")}
+                hint={t("form.consumption.hint")}
               />
               <div className="mt-5 flex flex-col gap-5">
                 <Segmented
                   id="mode"
                   value={mode}
                   options={[
-                    { value: "profile", label: "Profil type", hint: MODE_HINTS.profile },
-                    { value: "annual", label: "Au forfait", hint: MODE_HINTS.annual },
-                    { value: "csv", label: "Mon fichier", hint: MODE_HINTS.csv },
+                    { value: "profile", label: t("form.mode.profile"), hint: t(MODE_HINTS.profile) },
+                    { value: "annual", label: t("form.mode.annual"), hint: t(MODE_HINTS.annual) },
+                    { value: "csv", label: t("form.mode.csv"), hint: t(MODE_HINTS.csv) },
                   ]}
                   onChange={setMode}
                 />
@@ -535,11 +590,9 @@ const StudyPage = () => {
                       className="flex cursor-pointer flex-col items-center gap-1 rounded-2xl border border-dashed border-white/15 bg-white/[0.03] px-4 py-6 text-center transition-colors hover:border-amber-300/40 hover:bg-amber-300/[0.05]"
                     >
                       <span className="text-[13px] font-medium text-slate-200">
-                        {csvName ?? "Déposer un export de consommation (CSV)"}
+                        {csvName ?? t("form.csv.drop")}
                       </span>
-                      <span className="text-[12px] text-slate-500">
-                        Linky, Enedis, ou tout fichier avec une date et une valeur · 30 min, 1 h ou journalier
-                      </span>
+                      <span className="text-[12px] text-slate-500">{t("form.csv.dropHint")}</span>
                       <input
                         id="csv"
                         type="file"
@@ -550,38 +603,42 @@ const StudyPage = () => {
                         }}
                       />
                     </label>
-                    {analyse.isPending ? <Spinner label="Lecture du fichier…" /> : null}
+                    {analyse.isPending ? <Spinner label={t("form.csv.reading")} /> : null}
                     {csvError === null ? null : (
-                      <Callout tone="danger" title="Fichier refusé">
+                      <Callout tone="danger" title={t("form.csv.refused")}>
                         {csvError}
                       </Callout>
                     )}
                     {csvReport === null ? null : (
-                      <Callout tone="success" title="Fichier lu">
-                        {formatKwh(csvReport.consumption.annual_kwh)} par an, pas de{" "}
-                        {csvReport.consumption.step_minutes} min, unité lue :{" "}
-                        {CSV_UNIT_LABELS[csvReport.consumption.detected_unit] ?? csvReport.consumption.detected_unit}.
-                        {" "}
-                        {csvReport.consumption.days_covered} jours couverts.
+                      <Callout tone="success" title={t("form.csv.read")}>
+                        {t("form.csv.readSummary", {
+                          total: format.kwh(csvReport.consumption.annual_kwh),
+                          step: format.number(csvReport.consumption.step_minutes),
+                          unit:
+                            detectedUnitKey === undefined
+                              ? String(detectedUnit)
+                              : t(detectedUnitKey),
+                          days: format.number(csvReport.consumption.days_covered),
+                        })}
                         {(csvReport.consumption.warnings ?? []).length === 0
                           ? ""
                           : ` ${(csvReport.consumption.warnings ?? []).join(" ")}`}
                       </Callout>
                     )}
                     <Field
-                      label="Unité des valeurs"
+                      label={t("form.csv.unit")}
                       htmlFor="csv-unit"
-                      hint="Laissée en automatique, l'unité est déduite du fichier."
+                      hint={t("form.csv.unitHint")}
                     >
                       <Segmented
                         id="csv-unit"
                         value={csvUnit}
                         options={[
-                          { value: "auto", label: "Auto" },
-                          { value: "w", label: "W" },
-                          { value: "kw", label: "kW" },
-                          { value: "kwh_step", label: "kWh / pas" },
-                          { value: "kwh_index", label: "Index kWh" },
+                          { value: "auto", label: t("form.csv.unitAuto") },
+                          { value: "w", label: t("form.csv.unitW") },
+                          { value: "kw", label: t("form.csv.unitKw") },
+                          { value: "kwh_step", label: t("form.csv.unitKwhStep") },
+                          { value: "kwh_index", label: t("form.csv.unitKwhIndex") },
                         ]}
                         onChange={setCsvUnit}
                       />
@@ -590,16 +647,18 @@ const StudyPage = () => {
                 ) : null}
 
                 <Field
-                  label="Consommation annuelle"
+                  label={t("form.consumption.annual")}
                   htmlFor="annual"
                   hint={
                     mode === "csv"
                       ? csvReport === null
-                        ? "Facultatif : laissez vide pour utiliser le total du fichier."
-                        : `Facultatif : votre fichier donne ${formatKwh(csvReport.consumption.annual_kwh)}. Saisissez votre total annuel s'il ne couvre qu'une partie de l'année.`
-                      : "Figure sur votre facture : la ligne « consommation annuelle »."
+                        ? t("form.consumption.annualHintFileEmpty")
+                        : t("form.consumption.annualHintFileKnown", {
+                            total: format.kwh(csvReport.consumption.annual_kwh),
+                          })
+                      : t("form.consumption.annualHint")
                   }
-                  suffix={mode === "csv" ? "facultatif, pour recaler" : undefined}
+                  suffix={mode === "csv" ? t("form.consumption.annualSuffix") : undefined}
                 >
                   <NumberInput
                     id="annual"
@@ -621,24 +680,24 @@ const StudyPage = () => {
                       id="heating"
                       checked={electricHeating}
                       onChange={setElectricHeating}
-                      label="Chauffage électrique"
-                      hint="Pompe à chaleur ou radiateurs : la pointe d'hiver compte."
+                      label={t("form.consumption.heating")}
+                      hint={t("form.consumption.heatingHint")}
                     />
                     <Toggle
                       id="wfh"
                       checked={workFromHome}
                       onChange={setWorkFromHome}
-                      label="Présence en journée"
-                      hint="Télétravail ou occupation de la maison."
+                      label={t("form.consumption.workFromHome")}
+                      hint={t("form.consumption.workFromHomeHint")}
                     />
                     <Toggle
                       id="water"
                       checked={nightWaterHeater}
                       onChange={setNightWaterHeater}
-                      label="Ballon la nuit"
-                      hint="Eau chaude chauffée en heures creuses."
+                      label={t("form.consumption.nightWaterHeater")}
+                      hint={t("form.consumption.nightWaterHeaterHint")}
                     />
-                    <Field label="Occupants" htmlFor="occupants">
+                    <Field label={t("form.consumption.occupants")} htmlFor="occupants">
                       <Slider
                         id="occupants"
                         value={occupants}
@@ -654,9 +713,9 @@ const StudyPage = () => {
                 ) : null}
 
                 <Field
-                  label="Consommation déplaçable"
+                  label={t("form.consumption.flexible")}
                   htmlFor="flexible"
-                  hint="La part que vous pouvez lancer aux heures ensoleillées : lave-linge, lave-vaisselle, ballon, recharge. C'est le levier le plus rentable d'une installation."
+                  hint={t("form.consumption.flexibleHint")}
                 >
                   <Slider
                     id="flexible"
@@ -675,26 +734,38 @@ const StudyPage = () => {
 
             <Card as="section">
               <SectionTitle
-                eyebrow="3 · Tarif"
-                title="Votre contrat et votre abonnement"
+                eyebrow={t("form.tariff.eyebrow")}
+                title={t("form.tariff.title")}
                 hint={
                   catalog.data === undefined
-                    ? "Grille tarifaire en cours de chargement…"
-                    : `Grille en vigueur au ${catalog.data.effective_date}, délibération CRE.`
+                    ? t("form.tariff.loading")
+                    : t("form.tariff.hint", { date: catalog.data.effective_date })
                 }
               />
               <div className="mt-5 flex flex-col gap-5">
                 <div>
                   <p className="mb-2 text-[11px] font-medium tracking-[0.2em] text-slate-400 uppercase">
-                    Option tarifaire
+                    {t("form.tariff.option")}
                   </p>
                   <Segmented
                     id="option"
                     value={option}
                     options={[
-                      { value: "base", label: "Base", hint: OPTION_HINTS.base },
-                      { value: "hphc", label: "Heures creuses", hint: OPTION_HINTS.hphc },
-                      { value: "tempo", label: "Tempo", hint: OPTION_HINTS.tempo },
+                      {
+                        value: "base",
+                        label: t("form.tariff.optionBase"),
+                        hint: t(OPTION_HINTS.base),
+                      },
+                      {
+                        value: "hphc",
+                        label: t("form.tariff.optionHphc"),
+                        hint: t(OPTION_HINTS.hphc),
+                      },
+                      {
+                        value: "tempo",
+                        label: t("form.tariff.optionTempo"),
+                        hint: t(OPTION_HINTS.tempo),
+                      },
                     ]}
                     onChange={(value) => {
                       setOption(value);
@@ -710,18 +781,20 @@ const StudyPage = () => {
 
                 <div>
                   <p className="mb-2 text-[11px] font-medium tracking-[0.2em] text-slate-400 uppercase">
-                    Puissance souscrite
+                    {t("form.tariff.kva")}
                   </p>
                   <Segmented
                     id="kva"
                     value={String(effectiveKva)}
                     options={kvaChoices.map((choice) => ({
                       value: String(choice),
-                      label: `${choice} kVA`,
+                      label: `${String(choice)} kVA`,
                       hint:
                         chosenOption === undefined
                           ? undefined
-                          : `${formatEur(chosenOption.subscription[String(choice)] ?? 0)}/an`,
+                          : t("form.tariff.perYear", {
+                              price: format.eur(chosenOption.subscription[String(choice)] ?? 0),
+                            }),
                     }))}
                     onChange={(value) => {
                       setKva(Number(value));
@@ -729,9 +802,7 @@ const StudyPage = () => {
                   />
                   {option === "base" && effectiveKva > 6 ? (
                     <p className="mt-2 text-[12px] leading-snug text-amber-200/80">
-                      Option en extinction : ce niveau n'est plus proposé à un nouveau raccordement,
-                      mais il reste facturé aux compteurs qui le conservent — le calcul reproduit donc
-                      bien votre facture.
+                      {t("form.tariff.extinct")}
                     </p>
                   ) : null}
                 </div>
@@ -739,19 +810,20 @@ const StudyPage = () => {
                 {option === "hphc" ? (
                   <div>
                     <p className="mb-2 text-[11px] font-medium tracking-[0.2em] text-slate-400 uppercase">
-                      Plage heures creuses
+                      {t("form.tariff.offPeak")}
                     </p>
                     <Segmented
                       id="hc"
                       value={hcPreset}
-                      options={(catalog.data?.hc_presets ?? [{ id: "nuit_23_07", label: "23 h – 7 h" }]).map(
-                        (preset) => ({ value: preset.id, label: preset.label })
-                      )}
+                      options={(
+                        catalog.data?.hc_presets ?? [
+                          { id: "nuit_23_07", label: t("form.tariff.offPeakPreset") },
+                        ]
+                      ).map((preset) => ({ value: preset.id, label: preset.label }))}
                       onChange={setHcPreset}
                     />
                     <p className="mt-2 text-[12px] leading-snug text-slate-500">
-                      Enedis fixe cette plage pour chaque point de raccordement : vérifiez-la sur votre
-                      facture ou votre compteur.
+                      {t("form.tariff.offPeakHint")}
                     </p>
                   </div>
                 ) : null}
@@ -760,15 +832,15 @@ const StudyPage = () => {
 
             <Card as="section">
               <SectionTitle
-                eyebrow="4 · Installation"
-                title="Ce que coûte le devis"
-                hint="Les prix 2026 observés vont de 1 400 à 3 500 €/kWc selon la taille et la région."
+                eyebrow={t("form.install.eyebrow")}
+                title={t("form.install.title")}
+                hint={t("form.install.hint")}
               />
               <div className="mt-5 grid gap-5 sm:grid-cols-2">
                 <Field
-                  label="Prix par kWc"
+                  label={t("form.install.capex")}
                   htmlFor="capex"
-                  hint="Installation posée, TTC, hors batterie."
+                  hint={t("form.install.capexHint")}
                 >
                   <NumberInput
                     id="capex"
@@ -777,13 +849,13 @@ const StudyPage = () => {
                     min={500}
                     max={5000}
                     step={50}
-                    unit="€/kWc"
+                    unit={`€/${t("unit.kwc")}`}
                   />
                 </Field>
                 <Field
-                  label="Part fixe"
+                  label={t("form.install.fixed")}
                   htmlFor="fixed"
-                  hint="Raccordement, démarches, échafaudage : ce qui ne dépend pas de la puissance."
+                  hint={t("form.install.fixedHint")}
                 >
                   <NumberInput
                     id="fixed"
@@ -795,7 +867,11 @@ const StudyPage = () => {
                     unit="€"
                   />
                 </Field>
-                <Field label="Batterie" htmlFor="battery-capex" hint="Prix posé par kWh utile.">
+                <Field
+                  label={t("form.install.battery")}
+                  htmlFor="battery-capex"
+                  hint={t("form.install.batteryHint")}
+                >
                   <NumberInput
                     id="battery-capex"
                     value={batteryCapex}
@@ -807,14 +883,18 @@ const StudyPage = () => {
                   />
                 </Field>
                 <Field
-                  label="Objectif"
+                  label={t("form.install.goal")}
                   htmlFor="criterion"
-                  hint="Ce que la recommandation cherche à maximiser."
+                  hint={t("form.install.goalHint")}
                 >
                   <Segmented
                     id="criterion"
                     value={criterion}
-                    options={CRITERIA.map((entry) => ({ value: entry.value, label: entry.label, hint: entry.hint }))}
+                    options={CRITERIA.map((entry) => ({
+                      value: entry.value,
+                      label: t(entry.label),
+                      hint: t(entry.hint),
+                    }))}
                     onChange={setCriterion}
                   />
                 </Field>
@@ -825,8 +905,8 @@ const StudyPage = () => {
                     id="arbitrage"
                     checked={arbitrage}
                     onChange={setArbitrage}
-                    label="Batterie pilotée sur les jours rouges"
-                    hint="Recharger sur le réseau aux heures les moins chères quand la journée est très chère : c'est là qu'une batterie gagne le plus."
+                    label={t("form.install.arbitrage")}
+                    hint={t("form.install.arbitrageHint")}
                   />
                 </div>
               ) : null}
@@ -834,24 +914,24 @@ const StudyPage = () => {
 
             <Card as="section">
               <SectionTitle
-                eyebrow="5 · Devis"
-                title="Évaluer un devis existant"
-                hint="Un devis fixe le prix et la taille à la fois : saisis tels quels, le calcul juge ce devis à son propre prix au lieu de chiffrer une puissance. La grille optimisée reste calculée à côté, pour comparer."
+                eyebrow={t("form.quote.eyebrow")}
+                title={t("form.quote.title")}
+                hint={t("form.quote.hint")}
               />
               <div className="mt-5 flex flex-col gap-5">
                 <Toggle
                   id="quote-enabled"
                   checked={quoteEnabled}
                   onChange={setQuoteEnabled}
-                  label="J'ai reçu un devis"
-                  hint="Le devis est simulé heure par heure à son propre prix, puis mis en regard de la configuration recommandée."
+                  label={t("form.quote.enabled")}
+                  hint={t("form.quote.enabledHint")}
                 />
                 {quoteEnabled ? (
                   <div className="grid gap-5 sm:grid-cols-3">
                     <Field
-                      label="Prix total"
+                      label={t("form.quote.price")}
                       htmlFor="quote-price"
-                      hint="TTC, pose et raccordement compris."
+                      hint={t("form.quote.priceHint")}
                     >
                       <NumberInput
                         id="quote-price"
@@ -864,9 +944,9 @@ const StudyPage = () => {
                       />
                     </Field>
                     <Field
-                      label="Puissance"
+                      label={t("form.quote.kwc")}
                       htmlFor="quote-kwc"
-                      hint="Puissance crête des panneaux du devis."
+                      hint={t("form.quote.kwcHint")}
                     >
                       <NumberInput
                         id="quote-kwc"
@@ -875,10 +955,14 @@ const StudyPage = () => {
                         min={0.5}
                         max={30}
                         step={0.5}
-                        unit="kWc"
+                        unit={t("unit.kwc")}
                       />
                     </Field>
-                    <Field label="Batterie du devis" htmlFor="quote-battery" hint="0 si aucune.">
+                    <Field
+                      label={t("form.quote.battery")}
+                      htmlFor="quote-battery"
+                      hint={t("form.quote.batteryHint")}
+                    >
                       <NumberInput
                         id="quote-battery"
                         value={quoteBattery}
@@ -895,57 +979,72 @@ const StudyPage = () => {
             </Card>
           </div>
 
-          <aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:self-start">
+          <aside className="no-print flex flex-col gap-4 lg:sticky lg:top-20 lg:self-start">
             <Card>
-              <SectionTitle eyebrow="Votre projet" title="Estimation immédiate" />
+              <SectionTitle eyebrow={t("aside.eyebrow")} title={t("aside.title")} />
               <div className="mt-4 flex flex-col gap-4">
                 <Stat
-                  label="Production par kWc"
-                  value={perKwc === undefined ? "…" : formatKwh(perKwc)}
+                  label={t("aside.perKwc")}
+                  value={perKwc === undefined ? "…" : format.kwh(perKwc)}
                   hint={
                     previewSource === undefined
-                      ? "interrogation du modèle de production"
+                      ? t("aside.pendingSource")
                       : previewSource.degraded
-                        ? "estimation locale (PVGIS indisponible)"
-                        : `PVGIS ${previewSource.database ?? ""} · ${previewSource.year}`
+                        ? t("aside.degradedSource")
+                        : t("aside.pvgisSource", {
+                            database: previewSource.database ?? "",
+                            year: format.number(previewSource.year),
+                          })
                   }
                   tone="solar"
                   emphasis
                 />
                 <div className="flex flex-col gap-1 text-[13px] text-slate-400">
                   <p>
-                    Consommation retenue :{" "}
+                    {t("aside.retainedConsumption")}{" "}
                     <span className="tabular-nums text-slate-200">
-                      {formatKwh(mode === "csv" && csvReport !== null ? csvReport.consumption.annual_kwh : annualKwh)}
+                      {format.kwh(
+                        mode === "csv" && csvReport !== null
+                          ? csvReport.consumption.annual_kwh
+                          : annualKwh
+                      )}
                     </span>
                   </p>
                   <p>
-                    Abonnement :{" "}
+                    {t("aside.subscription")}{" "}
                     <span className="tabular-nums text-slate-200">
                       {chosenOption === undefined
-                        ? `${effectiveKva} kVA`
-                        : `${effectiveKva} kVA · ${formatEur(chosenOption.subscription[String(effectiveKva)] ?? 0)}/an`}
+                        ? t("aside.subscriptionOnly", { kva: format.number(effectiveKva) })
+                        : t("aside.subscriptionWithPrice", {
+                            kva: format.number(effectiveKva),
+                            price: format.eur(chosenOption.subscription[String(effectiveKva)] ?? 0),
+                          })}
                     </span>
                   </p>
                   <p>
-                    Prix d'une installation de 3 kWc :{" "}
+                    {t("aside.threeKwc")}{" "}
                     <span className="tabular-nums text-slate-200">
-                      {formatEur(fixedCost + capexPerKwc * 3)}
+                      {format.eur(fixedCost + capexPerKwc * 3)}
                     </span>
                   </p>
                 </div>
-                <Button onClick={submit} disabled={run.isPending || (mode === "csv" && csvText === null)} full>
-                  {run.isPending ? <Spinner label="Calcul du dimensionnement…" /> : "Calculer mon dimensionnement"}
+                <Button
+                  onClick={submit}
+                  disabled={run.isPending || (mode === "csv" && csvText === null)}
+                  full
+                >
+                  {run.isPending ? <Spinner label={t("aside.pendingRun")} /> : t("aside.submit")}
                 </Button>
                 {run.isError ? (
-                  <Callout tone="danger" title="Le calcul a échoué">
+                  <Callout tone="danger" title={t("aside.runFailed")}>
                     {run.error.message}
                   </Callout>
                 ) : null}
                 {previewSource?.degraded === true ? (
-                  <Callout tone="warn" title="PVGIS indisponible">
-                    {previewSource.reason ?? "Le service ne répond pas."} Le calcul utilise un modèle
-                    clair de ciel local.
+                  <Callout tone="warn" title={t("aside.pvgisUnavailable")}>
+                    {t("aside.pvgisUnavailableBody", {
+                      reason: previewSource.reason ?? t("aside.serviceSilent"),
+                    })}
                   </Callout>
                 ) : null}
               </div>
@@ -953,25 +1052,23 @@ const StudyPage = () => {
 
             {study === null ? (
               <Card>
-                <p className="text-[13px] leading-relaxed text-slate-400">
-                  Le calcul croise votre consommation avec une année météo heure par heure, applique
-                  la grille tarifaire en vigueur, puis compare les puissances de 1 à 12 kWc et les
-                  batteries de 0 à 10 kWh. Rien n'est stocké : le calcul repart de vos saisies.
-                </p>
+                <p className="text-[13px] leading-relaxed text-slate-400">{t("aside.explain")}</p>
               </Card>
             ) : (
               <Card>
-                <SectionTitle eyebrow="Résultat" title="Le choix retenu" />
+                <SectionTitle eyebrow={t("aside.resultEyebrow")} title={t("aside.resultTitle")} />
                 <div className="mt-4 flex flex-col gap-3">
                   <p className="text-[28px] leading-none font-semibold text-slate-100">
-                    {study.recommended.kwc} kWc
+                    {format.number(study.recommended.kwc)} {t("unit.kwc")}
                   </p>
                   <p className="text-[13px] text-slate-400">
-                    {formatKwhCapacity(study.recommended.battery_kwh)} de batterie ·{" "}
-                    {formatEur(study.recommended.savings_eur)} d'économies par an
+                    {t("aside.resultBattery", {
+                      battery: format.kwhCapacity(study.recommended.battery_kwh),
+                      savings: format.eur(study.recommended.savings_eur),
+                    })}
                   </p>
                   <Button variant="ghost" onClick={submit} full>
-                    Recalculer avec ces réglages
+                    {t("aside.recalculate")}
                   </Button>
                 </div>
               </Card>
@@ -984,9 +1081,10 @@ const StudyPage = () => {
         </section>
 
         <footer className="border-t border-white/5 pt-6 pb-4 text-[12px] leading-relaxed text-slate-500">
-          Production : PVGIS 5.3, Commission européenne (base SARAH3/ERA5, année {year}). Tarifs :
-          CRE, grille du {catalog.data?.effective_date ?? "1er août 2026"}. Aucune donnée n'est
-          conservée sur le serveur.
+          {t("footer.sources", {
+            year: format.number(year),
+            date: catalog.data?.effective_date ?? t("footer.defaultDate"),
+          })}
         </footer>
       </main>
     </div>

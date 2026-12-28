@@ -453,3 +453,88 @@ def test_a_quote_that_cannot_pay_for_itself_is_told_plainly() -> None:
 
     assert verdict == "defavorable"
     assert "rembourse pas" in note
+
+
+def test_a_locale_this_catalogue_does_not_know_falls_back_to_french() -> None:
+    """A missing translation degrades the sentence, never the study."""
+    from api.solar import messages
+
+    assert messages.resolve_locale(None) == "fr"
+    assert messages.resolve_locale("") == "fr"
+    assert messages.resolve_locale("fr-FR") == "fr"
+    assert messages.resolve_locale("en-GB") == "en"
+    assert messages.resolve_locale("en;q=0.9,fr;q=0.4") == "en"
+    assert messages.resolve_locale("de-DE") == "fr"
+    # Every message has both columns: a new key cannot ship with only one language.
+    for key, entry in messages.MESSAGES.items():
+        assert set(entry) == set(messages.LOCALES), key
+
+
+def test_numbers_follow_the_locale() -> None:
+    from api.solar import messages
+
+    assert messages.num("fr", 2333) == "2\u202f333"
+    assert messages.num("en", 2333) == "2,333"
+    assert messages.num("fr", -3997) == "\u22123\u202f997"
+    assert messages.num("en", 6.25, 1) == "6.2"
+
+
+def test_an_english_study_writes_its_sentences_in_english(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The UI can be English, so the sentences the server composes must be too."""
+    import asyncio
+
+    from api.solar import pvgis, study
+    from api.solar.models import (
+        ConsumptionSpec,
+        LocationSpec,
+        QuoteSpec,
+        SizingSpec,
+        StudyRequest,
+    )
+
+    async def fake_fetch(**_: object) -> pvgis.PvgisSeries:
+        return pvgis.PvgisSeries(
+            hourly_kwh_per_kwp=[0.4 if 9 <= index % 24 <= 17 else 0.0 for index in range(8760)],
+            hourly_temperature=[12.0] * 8760,
+            year=2021,
+            tilt=30.0,
+            azimuth=0.0,
+            database="PVGIS-SARAH3",
+        )
+
+    monkeypatch.setattr(pvgis, "fetch_series", fake_fetch)
+
+    request = StudyRequest(
+        location=LocationSpec(latitude=48.85, longitude=2.35),
+        consumption=ConsumptionSpec(mode="annual", annual_kwh=4200.0),
+        sizing=SizingSpec(kwc_min=3, kwc_max=6, kwc_step=3, battery_options=[0, 4]),
+        quote=QuoteSpec(price_eur=13000.0, kwc=6.0, battery_kwh=4.0),
+        locale="en",
+        year=YEAR,
+    )
+    result = asyncio.run(study.run(request))
+
+    assert result.quote is not None
+    assert "€/kWc" in result.quote.verdict_note
+    assert "the cost model" in result.quote.verdict_note or "recommended configuration" in (
+        result.quote.verdict_note
+    )
+    assert "roof plane" in (result.source.note or "")
+    assert "plan(s)" not in (result.source.note or "")
+    notes = " ".join(row.note for row in result.battery.rows)
+    assert "cycles a year" in notes or notes == ""
+
+
+def test_a_pvgis_failure_keeps_its_code_so_the_note_can_be_translated() -> None:
+    """The operator's French sentence and the reader's English one must not be coupled by prose."""
+    from api.solar import messages, pvgis
+
+    error = pvgis.PvgisUnavailable("PVGIS est en maintenance.", code="maintenance")
+
+    assert error.code == "maintenance"
+    assert "maintenance" in messages.reason("fr", error.code, error.reason)
+    assert "down for maintenance" in messages.reason("en", error.code, error.reason)
+    # A code the catalogue does not know falls back to the caller's sentence rather than raising.
+    unknown = pvgis.PvgisUnavailable("Quelque chose de neuf.")
+    assert unknown.code == "error"
+    assert messages.reason("en", unknown.code, unknown.reason) == "Quelque chose de neuf."

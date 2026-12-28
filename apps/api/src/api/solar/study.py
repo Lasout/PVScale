@@ -12,7 +12,7 @@ import asyncio
 from dataclasses import dataclass
 
 from api.solar import consumption as consumption_module
-from api.solar import estimate, pvgis, simulation, tariffs
+from api.solar import estimate, messages, pvgis, simulation, tariffs
 from api.solar.models import (
     BatteryAnalysisOut,
     BatteryRowOut,
@@ -113,7 +113,13 @@ def _shares(planes: list) -> list[float]:
 
 
 async def _plane_series(
-    location: LocationSpec, plane, plant, *, year: int, offset_hours: float
+    location: LocationSpec,
+    plane,
+    plant,
+    *,
+    year: int,
+    offset_hours: float,
+    locale: messages.Locale = messages.DEFAULT_LOCALE,
 ) -> _PlaneResult:
     """One plane's hourly series for 1 kWc, from PVGIS or from the local model."""
     try:
@@ -150,7 +156,7 @@ async def _plane_series(
                 optimal_angles=plane.tilt_deg is None,
             ),
             degraded=True,
-            note=error.reason,
+            note=messages.reason(locale, error.code, error.reason),
         )
 
     return _PlaneResult(
@@ -172,7 +178,10 @@ async def _plane_series(
 
 
 async def _production(
-    location: LocationSpec, plant, year: int | None
+    location: LocationSpec,
+    plant,
+    year: int | None,
+    locale: messages.Locale = messages.DEFAULT_LOCALE,
 ) -> tuple[SourceInfo, list[float], list[float]]:
     """The plant's hourly series per installed kWc: every plane, weighted by its share."""
     offset_hours = site_offset_hours(location.latitude, location.longitude)
@@ -183,7 +192,14 @@ async def _production(
     # latency one after the other.
     results = await asyncio.gather(
         *(
-            _plane_series(location, plane, plant, year=wanted_year, offset_hours=offset_hours)
+            _plane_series(
+                location,
+                plane,
+                plant,
+                year=wanted_year,
+                offset_hours=offset_hours,
+                locale=locale,
+            )
             for plane in plant.planes
         )
     )
@@ -213,9 +229,11 @@ async def _production(
         if result.note:
             (reasons if result.degraded else warnings).append(result.note)
 
-    note = (
-        f"{len(plant.planes)} plan(s), {sum(aggregate):.0f} kWh/kWc en moyenne pondérée "
-        "pour 1 kWc installé."
+    note = messages.say(
+        locale,
+        "source.note",
+        planes=len(plant.planes),
+        per_kwp=messages.num(locale, sum(aggregate)),
     )
     if warnings:
         note = f"{note} {' '.join(dict.fromkeys(warnings))}"
@@ -235,7 +253,12 @@ async def _production(
 
 
 def _consumption(
-    spec, *, year: int, latitude: float, longitude: float
+    spec,
+    *,
+    year: int,
+    latitude: float,
+    longitude: float,
+    locale: messages.Locale = messages.DEFAULT_LOCALE,
 ) -> consumption_module.ConsumptionProfile:
     if spec.mode == "csv":
         if not spec.csv_text or not spec.csv_text.strip():
@@ -248,6 +271,7 @@ def _consumption(
             unit=spec.csv_unit,
             annual_kwh=spec.annual_kwh,
             has_header=spec.csv_has_header,
+            locale=locale,
         )
     annual = spec.annual_kwh or consumption_module.DEFAULT_ANNUAL_KWH
     if spec.mode == "annual":
@@ -364,6 +388,7 @@ def _quote(
     baseline_bill: float,
     best: simulation.Scenario,
     recommended: ScenarioOut,
+    locale: messages.Locale = messages.DEFAULT_LOCALE,
 ) -> QuoteOut:
     """The user's own quote, dispatched hour by hour at its price, and set beside the study's pick.
 
@@ -399,6 +424,7 @@ def _quote(
         price_per_kwc=price_per_kwc,
         market_per_kwc=market_per_kwc,
         horizon_years=settings.horizon_years,
+        locale=locale,
     )
     quote_payback = scenario.economics.payback_years
     best_payback = best.economics.payback_years
@@ -429,7 +455,9 @@ def _quote(
 
 async def run(request: StudyRequest) -> StudyResponse:
     """The whole study: production, hourly dispatch, sizing grid, charts and verdicts."""
-    source, pv_per_kwp, temperature = await _production(request.location, request.plant, request.year)
+    source, pv_per_kwp, temperature = await _production(
+        request.location, request.plant, request.year, locale=request.locale
+    )
     year = source.year
     slots = grid(year)
 
@@ -438,6 +466,7 @@ async def run(request: StudyRequest) -> StudyResponse:
         year=year,
         latitude=request.location.latitude,
         longitude=request.location.longitude,
+        locale=request.locale,
     )
     tariff_info, prices, subscription = _tariff(
         request.tariff,
@@ -520,7 +549,9 @@ async def run(request: StudyRequest) -> StudyResponse:
         if scenario is None:
             continue
         extra_capex = battery_kwh * settings.battery_capex_per_kwh
-        verdict, note = simulation.battery_verdict(scenario, reference, extra_capex)
+        verdict, note = simulation.battery_verdict(
+            scenario, reference, extra_capex, locale=request.locale
+        )
         extra_savings = scenario.savings_eur - reference.savings_eur
         rows.append(
             BatteryRowOut(
@@ -573,6 +604,7 @@ async def run(request: StudyRequest) -> StudyResponse:
             baseline_bill=baseline_bill,
             best=chosen,
             recommended=_scenario_out(chosen),
+            locale=request.locale,
         )
 
     comparison: list[TariffComparisonOut] = []
@@ -657,7 +689,9 @@ async def run(request: StudyRequest) -> StudyResponse:
 
 async def preview(request: ProductionRequest) -> ProductionPreview:
     """Annual and monthly production for 1 kWc — what the form shows while the user moves a slider."""
-    source, pv_per_kwp, _ = await _production(request.location, request.plant, request.year)
+    source, pv_per_kwp, _ = await _production(
+        request.location, request.plant, request.year, locale=request.locale
+    )
     monthly = monthly_sums(source.year, pv_per_kwp)
     annual = sum(monthly)
     return ProductionPreview(

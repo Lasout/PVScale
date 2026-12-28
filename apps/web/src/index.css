@@ -40,3 +40,194 @@
     scroll-behavior: auto;
   }
 }
+
+/*
+ * The printed study.
+ *
+ * The app exports a PDF through the browser's own writer: the button in the results calls
+ * `window.print()`, and this sheet decides what the printer gets. A finished study is something a
+ * reader keeps, prints or hands to their installer, so the printed document is the study and
+ * nothing else: the form, the navigation, the aside and every hint that teaches a pointer gesture
+ * step aside, and what remains is a light A4 page, dark on white, that neither a dark-mode
+ * dashboard nor a screenshot can stand in for.
+ *
+ * Every rule lives under `@media print`, so the dark screen is untouched. The declarations come
+ * after Tailwind's layers on purpose: an unlayered rule outranks the utility it overrides, and the
+ * `!important` flags keep a browser's own print defaults from winning instead.
+ */
+
+/* A block that exists only on paper: the study's header. */
+.print-only {
+  display: none !important;
+}
+
+@media print {
+  /* What a study is printed on, and the margin a stapled sheet keeps. */
+  @page {
+    size: A4;
+    margin: 14mm 12mm;
+  }
+
+  /* The page starts white: the night sky, its glows and its fixed attachment are the screen's
+     costume, and a fixed background would be repainted on every page. */
+  html,
+  body {
+    height: auto;
+    background: #fff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    color-scheme: light;
+  }
+
+  .print-only {
+    display: block !important;
+    margin-bottom: 6mm;
+  }
+
+  /* The screen's controls, its decoration and its pointers: none of them have a printed answer. */
+  .no-print,
+  .tsqd-parent-container,
+  [class*="tsqd"],
+  [id*="tanstack"],
+  .blur-3xl {
+    display: none !important;
+  }
+
+  /* One column, the width of the sheet, with the page box supplying the margin. */
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  /*
+   * Text: the night theme's greys become slates a sheet can carry, and each accent keeps its hue at
+   * a lightness that reads on white. The selectors match by prefix because an accent also travels
+   * with an opacity (`text-amber-300/80`), which a plain class selector would miss.
+   */
+  [class*="text-slate-1"],
+  [class*="text-slate-2"],
+  [class*="text-slate-3"],
+  [class*="text-slate-9"] {
+    color: #1e293b !important;
+  }
+
+  [class*="text-slate-4"] {
+    color: #334155 !important;
+  }
+
+  [class*="text-slate-5"],
+  [class*="text-slate-6"] {
+    color: #475569 !important;
+  }
+
+  [class*="text-amber-"] {
+    color: #92400e !important;
+  }
+
+  [class*="text-orange-"] {
+    color: #9a3412 !important;
+  }
+
+  [class*="text-emerald-"] {
+    color: #047857 !important;
+  }
+
+  [class*="text-sky-"] {
+    color: #0369a1 !important;
+  }
+
+  [class*="text-violet-"] {
+    color: #6d28d9 !important;
+  }
+
+  [class*="text-rose-"] {
+    color: #be123c !important;
+  }
+
+  /*
+   * A gradient headline paints its words with its background and leaves the text transparent: on a
+   * sheet, where that background is not painted, it would vanish. The fill is dropped and the words
+   * are written in amber ink instead.
+   */
+  [class*="bg-clip-text"] {
+    background-image: none !important;
+    -webkit-background-clip: border-box !important;
+    background-clip: border-box !important;
+    color: #92400e !important;
+  }
+
+  /* The translucent whites of the night theme are tints on a dark pane; a card is a white box. */
+  [class*="bg-white"] {
+    background-color: transparent !important;
+  }
+
+  .pv-card {
+    background: #fff !important;
+    border-color: #cbd5e1 !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+
+  /* Every hairline the screen draws in white becomes a hairline a sheet can show. */
+  [class*="border-white"] {
+    border-color: #cbd5e1 !important;
+  }
+
+  /* A progress track and its bar: a plain amber fill reads on paper where a gradient may not be
+     painted at all, and the track keeps the share it measures visible. */
+  [role="progressbar"] {
+    background-color: #e2e8f0 !important;
+  }
+
+  [role="progressbar"] > div {
+    background-image: none !important;
+    background-color: #b45309 !important;
+  }
+
+  [role="progressbar"] > [class*="bg-emerald-"] {
+    background-color: #047857 !important;
+  }
+
+  [role="progressbar"] > [class*="bg-sky-"] {
+    background-color: #0369a1 !important;
+  }
+
+  [role="progressbar"] > [class*="bg-violet-"] {
+    background-color: #6d28d9 !important;
+  }
+
+  /* The charts are written in a fixed 720-unit user space: on a sheet they scale to the width of
+     the page, rings and labels included, and never straddle two of them. */
+  svg {
+    max-width: 100% !important;
+    height: auto !important;
+    break-inside: avoid;
+  }
+
+  /* One card, one block: a study is read card by card, and a table row belongs to its table. */
+  .pv-card,
+  [role="note"],
+  table,
+  tr,
+  figure {
+    break-inside: avoid;
+  }
+
+  /* A heading never leaves its content on the previous page. */
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+
+  /* The sources line closes the document, and the credit the shell prints after it follows. */
+  footer {
+    margin-top: 4mm;
+  }
+
+  /* The credit is a link on screen; on paper it is a line of text that names its authors. */
+  footer a {
+    color: #475569 !important;
+    text-decoration: none !important;
+  }
+}

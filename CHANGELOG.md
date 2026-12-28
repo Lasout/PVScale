@@ -7,6 +7,29 @@ Toutes les versions notables de PVScale, de la plus récente à la plus ancienne
 Une version est un tag Git `vX.Y.Z` sur `master` ; `dist/desktop/PVScale.exe` est reconstruit à partir
 de ce tag avec `bash tools/desktop/build.sh`.
 
+## [Unreleased]
+
+### Ajouté
+
+- **Export PDF d'une étude.** Un bouton dans les résultats imprime la simulation en un document clair
+  et paginé — recommandation, devis évalué, chiffres mensuels et journée type, verdicts batterie et
+  tarifs — sans capture d'écran ni bibliothèque : le composeur du navigateur s'en charge, avec une
+  feuille de style d'impression et un en-tête daté.
+- **Application bilingue, français et anglais.** Toute l'interface est traduite (339 clés par langue),
+  la langue se choisit dans l'en-tête et se retient d'une visite à l'autre ; le serveur et la première
+  image du navigateur s'accordent sur la langue, et `<html lang>` la suit. Les nombres, les mois et
+  les heures suivent la même langue (`2 333` / `2,333`, `janv.` / `Jan`).
+- **Phrases du calcul traduites.** Le serveur rédige ses verdicts, ses notes et ses avertissements
+  dans la langue de la demande (`StudyRequest.locale`), via un catalogue de messages unique
+  (`apps/api/src/api/solar/messages.py`).
+- **Gestion des releases.** `bash tools/release.sh X.Y.Z` ferme la section du journal, incrémente la
+  version, commite et pose le tag ; `.github/workflows/release.yml` construit l'exécutable portable
+  sur un runner propre et publie la release GitHub avec son empreinte SHA-256.
+
+### Modifié
+
+- Le pied de page affiche la version publiée à côté de la ligne de crédit.
+
 ## [0.1.0] — 2026-12-27
 
 Première version publiée : l'application complète, de la saisie du projet à l'évaluation du devis,
@@ -42,4 +65,5 @@ utilisable en ligne comme en fichier exécutable portable.
 - Les tarifs sont ceux d'une grille datée ; une nouvelle délibération de la CRE demande une mise à
   jour du dépôt (`apps/api/src/api/solar/tariffs.py`).
 
+[Unreleased]: https://github.com/Lasout/PVScale/compare/v0.1.0...master
 [0.1.0]: https://github.com/Lasout/PVScale/releases/tag/v0.1.0

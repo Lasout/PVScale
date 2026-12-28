@@ -31,6 +31,10 @@ batterie.
   recommande.
 - **Graphiques interactifs** : réticule et légende flottante au survol, lecture au clavier, vue de
   l'année, journée type et courbe de dimensionnement.
+- **Export PDF** d'une étude : un document clair et paginé, prêt à imprimer ou à envoyer à un
+  installateur, produit par le composeur du navigateur, sans bibliothèque.
+- **Français et anglais** : toute l'interface est traduite, la langue se choisit dans l'en-tête et se
+  retient, nombres et dates compris ; les phrases que le calcul rédige suivent la même langue.
 
 ## Comment ça calcule
 
@@ -90,6 +94,20 @@ que sous Windows.
 - [Documentation technique](docs/DEVELOPPEMENT.md) — architecture, domaine solaire, contrat d'API,
   commandes, build de bureau, release.
 - [Journal des versions](CHANGELOG.md) — ce qui a changé, version par version.
+- [Contribuer une langue](apps/web/src/i18n/README.md) — un dictionnaire par langue, et rien d'autre à
+  toucher.
+
+## Releases
+
+Une version est un numéro, un paragraphe de journal, un commit et un tag :
+
+```bash
+bash tools/release.sh 0.2.0 --push
+```
+
+Le script ferme la section « Unreleased » du journal, incrémente la version du `package.json`
+racine, commit, tague et pousse. Le tag déclenche `.github/workflows/release.yml`, qui reconstruit
+l'exécutable portable sur un runner propre et publie la release GitHub avec son empreinte SHA-256.
 
 ## Sources et limites
 

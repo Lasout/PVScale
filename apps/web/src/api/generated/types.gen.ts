@@ -114,6 +114,12 @@ export type ConsumptionAnalyseRequest = {
      * Csv Unit
      */
     csv_unit?: 'auto' | 'w' | 'kw' | 'wh' | 'kwh_step' | 'kwh_index';
+    /**
+     * Locale
+     *
+     * Langue des phrases que le calcul rédige lui-même.
+     */
+    locale?: 'fr' | 'en';
     location?: LocationSpec;
     /**
      * Year
@@ -565,6 +571,12 @@ export type ProductionPreview = {
  * ProductionRequest
  */
 export type ProductionRequest = {
+    /**
+     * Locale
+     *
+     * Langue des phrases que le calcul rédige lui-même.
+     */
+    locale?: 'fr' | 'en';
     location: LocationSpec;
     plant?: PlantSpec;
     /**
@@ -865,6 +877,12 @@ export type StudyRequest = {
     battery?: BatterySettingsSpec;
     consumption?: ConsumptionSpec;
     cost?: CostSpec;
+    /**
+     * Locale
+     *
+     * Langue des phrases que le calcul rédige lui-même (verdicts, notes, avertissements de lecture). `fr` par défaut ; les nombres suivent la même langue.
+     */
+    locale?: 'fr' | 'en';
     location: LocationSpec;
     plant?: PlantSpec;
     /**

@@ -32,11 +32,17 @@ _CACHE_LIMIT = 96
 
 
 class PvgisUnavailable(RuntimeError):
-    """PVGIS did not answer with a usable series; `reason` is what the UI shows."""
+    """PVGIS did not answer with a usable series.
 
-    def __init__(self, reason: str, *, detail: str | None = None) -> None:
+    `reason` is the French sentence an operator reads in the logs; `code` names the failure, so the
+    study can say it in the reader's own language without matching on prose. A code the message
+    catalog does not know falls back to `reason`.
+    """
+
+    def __init__(self, reason: str, *, code: str = "error", detail: str | None = None) -> None:
         super().__init__(reason)
         self.reason = reason
+        self.code = code
         self.detail = detail
 
 
@@ -108,6 +114,7 @@ def _parse_hourly(payload: dict, *, offset_hours: float, requested_year: int) ->
     if not isinstance(hourly, list) or not hourly:
         raise PvgisUnavailable(
             "La réponse de PVGIS ne contient pas de série horaire.",
+            code="no_series",
             detail=json.dumps(payload)[:400],
         )
 
@@ -134,7 +141,7 @@ def _parse_hourly(payload: dict, *, offset_hours: float, requested_year: int) ->
             temperature = 0.0
         records.append((stamp, power, temperature))
     if not records:
-        raise PvgisUnavailable("La série horaire de PVGIS est illisible.")
+        raise PvgisUnavailable("La série horaire de PVGIS est illisible.", code="unreadable")
 
     # The database may not cover the year asked for; PVGIS then answers with the nearest one. Take
     # the year the data is actually in, and report it rather than mislabel the study.
@@ -224,6 +231,7 @@ async def fetch_series(
     except httpx.HTTPError as error:
         raise PvgisUnavailable(
             "PVGIS est injoignable depuis ce serveur.",
+            code="unreachable",
             detail=str(error),
         ) from error
 
@@ -231,12 +239,15 @@ async def fetch_series(
     if response.status_code in {301, 302, 303, 307, 308}:
         raise PvgisUnavailable(
             "PVGIS est en maintenance : le service redirige vers sa page d'indisponibilité.",
+            code="maintenance",
             detail=response.headers.get("location", ""),
         )
     if response.status_code == 429:
-        raise PvgisUnavailable("PVGIS limite le débit (30 requêtes/s) : réessayez dans un instant.")
+        raise PvgisUnavailable(
+            "PVGIS limite le débit (30 requêtes/s) : réessayez dans un instant.", code="throttled"
+        )
     if response.status_code == 529:
-        raise PvgisUnavailable("PVGIS est surchargé : réessayez dans un instant.")
+        raise PvgisUnavailable("PVGIS est surchargé : réessayez dans un instant.", code="overloaded")
     if response.status_code != 200 or "json" not in content_type:
         detail = response.text[:400]
         try:
@@ -246,6 +257,7 @@ async def fetch_series(
             pass
         raise PvgisUnavailable(
             f"PVGIS a refusé la requête (HTTP {response.status_code}).",
+            code="refused",
             detail=detail,
         )
 

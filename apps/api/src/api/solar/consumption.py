@@ -21,6 +21,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from statistics import median
 
+from api.solar import messages
+
 from api.solar.timeseries import (
     civil_offset_hours,
     site_offset_hours,
@@ -293,8 +295,13 @@ def parse_csv(
     unit: str = "auto",
     annual_kwh: float | None = None,
     has_header: bool | None = None,
+    locale: messages.Locale = messages.DEFAULT_LOCALE,
 ) -> ConsumptionProfile:
-    """Read a consumption export into the study year's hourly grid."""
+    """Read a consumption export into the study year's hourly grid.
+
+    Errors are French — they name what to fix in the file, and the API's own refusals are French
+    too — while the warnings the reader keeps are in `locale`.
+    """
     if unit not in UNITS:
         raise ConsumptionError(f"Unité inconnue : {unit}")
     text = text.lstrip("\ufeff")
@@ -369,7 +376,11 @@ def parse_csv(
         resolved = header_unit or ("kwh_index" if cumulative_hint else _guess_unit(raw_values, step_hours))
         if header_unit is None:
             warnings.append(
-                f"Unité déduite du fichier : {UNIT_LABELS[resolved]}. Vérifiez-la si le résultat paraît faux."
+                messages.say(
+                    locale,
+                    "consumption.unit_guessed",
+                    unit=UNIT_LABELS[resolved],
+                )
             )
     if resolved in {"kwh_step", "kwh_index"} and cumulative_hint and resolved != "kwh_step":
         resolved = "kwh_index"
@@ -409,18 +420,19 @@ def parse_csv(
     elif observed_days < 300:
         target = observed_total * 365.0 / observed_days
         warnings.append(
-            f"Le fichier couvre {observed_days} jours : le profil a été répété sur l'année "
-            f"({target:.0f} kWh/an estimés). Saisissez votre consommation annuelle pour plus de précision."
+            messages.say(
+                locale,
+                "consumption.repeated",
+                days=observed_days,
+                annual=messages.num(locale, target),
+            )
         )
     else:
         target = observed_total
         # Only a full-year export can have real holes; a shorter one is extrapolated, and calling
         # its 364 absent days "missing hours" is noise on top of the warning that already says so.
         if exact_share < 0.95:
-            warnings.append(
-                "Certaines heures du fichier manquaient : elles ont été complétées par le profil "
-                "moyen des mêmes heures."
-            )
+            warnings.append(messages.say(locale, "consumption.holes"))
 
     profile = _rescale(values, target)
     return ConsumptionProfile(

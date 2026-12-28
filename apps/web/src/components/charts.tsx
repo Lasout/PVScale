@@ -1,17 +1,8 @@
 import { useId, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent, ReactElement, RefObject } from "react";
 
-import {
-  formatEur,
-  formatEurSigned,
-  formatKwh,
-  formatKwhAxis,
-  formatKw,
-  formatPct,
-  formatYears,
-  hourLabel,
-  monthShort,
-} from "@/components/format";
+import type { I18n } from "@/i18n";
+import { useI18n } from "@/i18n/provider";
 
 /**
  * The charts of the sizing screens: hand-written SVG, no library, no measuring. Each one draws in a
@@ -466,13 +457,15 @@ const useChartCursor = (
  * The floating legend. It is mounted from the first render — an `aria-live` region has to be in the
  * page before its content changes to be announced — and only its text and its absolute position
  * change, so it adds no height and never shifts the chart. In the outer quarter it flips to the
- * other side of the cursor, and near the floor to above it, always 14 px clear of the pointer.
+ * other side of the cursor, and near the floor to above it, always 14 px clear of the pointer. It
+ * carries `no-print` so no page it was hovering on can carry it into a PDF.
  */
 const ChartTooltip = (props: {
   readonly pointer: ChartPointer | null;
   readonly title: string | null;
   readonly rows: readonly TooltipRow[];
 }): ReactElement => {
+  const { t } = useI18n();
   const pointer = props.pointer;
   const gap = 14;
   const flipLeft = pointer !== null && pointer.x > pointer.width * 0.75;
@@ -482,7 +475,7 @@ const ChartTooltip = (props: {
     <div
       aria-live="polite"
       aria-atomic="true"
-      className={`pointer-events-none absolute top-0 left-0 z-10 max-w-[16rem] rounded-xl border border-white/10 bg-[#0b1120]/95 px-3 py-2 text-[11px] leading-snug text-slate-300 shadow-xl backdrop-blur ${
+      className={`no-print pointer-events-none absolute top-0 left-0 z-10 max-w-[16rem] rounded-xl border border-white/10 bg-[#0b1120]/95 px-3 py-2 text-[11px] leading-snug text-slate-300 shadow-xl backdrop-blur ${
         pointer === null ? "opacity-0" : ""
       }`}
       style={
@@ -501,7 +494,7 @@ const ChartTooltip = (props: {
           <span className="sr-only">
             {/* A month title already ends in a full stop; an hour and a power do not. */}
             {`${props.title.endsWith(".") ? props.title : `${props.title}.`} ${props.rows
-              .map((row) => `${row.label} : ${row.value}`)
+              .map((row) => t("chart.tooltipLine", { label: row.label, value: row.value }))
               .join(". ")}`}
           </span>
           <span aria-hidden="true" className="block">
@@ -599,8 +592,9 @@ export const MonthlyBars = (props: {
   const barWidth = Math.min(16, Math.max(3, bandWidth * 0.3));
   const radius = Math.min(3, barWidth / 2);
 
+  const { t, format } = useI18n();
   const solarId = `${useChartId("monthly")}-solar`;
-  const title = `Production et consommation mensuelles, axe gradué jusqu'à ${formatKwhAxis(axis.top)}`;
+  const title = t("chart.monthly.title", { top: format.kwhAxis(axis.top) });
   const cursor = useChartCursor(data.length === 0 ? 0 : MONTHS_PER_YEAR, "band");
   const activeIndex = cursor.active;
   const activePoint = activeIndex === null ? undefined : data[activeIndex];
@@ -646,7 +640,7 @@ export const MonthlyBars = (props: {
               fontSize={AXIS_FONT}
               fill={AXIS_TEXT}
             >
-              {formatKwhAxis(tick)}
+              {format.kwhAxis(tick)}
             </text>
           </g>
         );
@@ -687,7 +681,7 @@ export const MonthlyBars = (props: {
               fontSize={LABEL_FONT}
               fill={AXIS_TEXT}
             >
-              {monthShort(index + 1)}
+              {format.monthShort(index + 1)}
             </text>
           </g>
         );
@@ -740,18 +734,26 @@ export const MonthlyBars = (props: {
 
       <ChartTooltip
         pointer={cursor.pointer}
-        title={activeIndex === null ? null : monthShort(activeIndex + 1)}
+        title={activeIndex === null ? null : format.monthShort(activeIndex + 1)}
         rows={
           activeIndex === null
             ? []
             : [
-                { swatch: SWATCH_SOLAR, label: "Production", value: formatKwh(activeProduction) },
+                {
+                  swatch: SWATCH_SOLAR,
+                  label: t("chart.production"),
+                  value: format.kwh(activeProduction),
+                },
                 {
                   swatch: SWATCH_SLATE,
-                  label: "Consommation",
-                  value: formatKwh(activeConsumption),
+                  label: t("chart.consumption"),
+                  value: format.kwh(activeConsumption),
                 },
-                { swatch: SWATCH_HATCH, label: "Injectée", value: formatKwh(activeInjected) },
+                {
+                  swatch: SWATCH_HATCH,
+                  label: t("chart.injected"),
+                  value: format.kwh(activeInjected),
+                },
               ]
         }
       />
@@ -759,13 +761,16 @@ export const MonthlyBars = (props: {
   );
 };
 
-/** The legend of the day profile, under the plot. */
-const DAY_LEGEND = [
-  { label: "Production", swatch: "h-1 w-5 rounded-full bg-linear-to-r from-amber-300 to-orange-500" },
-  { label: "Consommation", swatch: "h-1 w-5 rounded-full bg-slate-500/70" },
-  { label: "Décharge batterie", swatch: "h-1 w-5 rounded-full bg-violet-400" },
-  { label: "Soutirage réseau", swatch: "h-0 w-5 border-t-2 border-dashed border-sky-400" },
-] as const;
+/**
+ * The legend of the day profile, under the plot. It takes the words of the page it is in, so a
+ * chart in a French page and the same chart in an English one never share a label.
+ */
+const dayLegend = (t: I18n["t"]) => [
+  { label: t("chart.production"), swatch: "h-1 w-5 rounded-full bg-linear-to-r from-amber-300 to-orange-500" },
+  { label: t("chart.consumption"), swatch: "h-1 w-5 rounded-full bg-slate-500/70" },
+  { label: t("chart.batteryDischarge"), swatch: "h-1 w-5 rounded-full bg-violet-400" },
+  { label: t("chart.gridImport"), swatch: "h-0 w-5 border-t-2 border-dashed border-sky-400" },
+];
 
 /** A 24-hour profile: consumption and production as areas, battery and grid as lines. */
 export const DayProfile = (props: {
@@ -773,6 +778,7 @@ export const DayProfile = (props: {
   readonly height?: number;
   readonly caption?: string;
 }): ReactElement => {
+  const { t, format } = useI18n();
   const height = props.height ?? 240;
   const padding = { top: 12, right: 10, bottom: 26, left: 62 };
   const plotWidth = CHART_WIDTH - padding.left - padding.right;
@@ -800,7 +806,7 @@ export const DayProfile = (props: {
   const chartId = useChartId("day");
   const solarId = `${chartId}-solar`;
   const slateId = `${chartId}-slate`;
-  const title = `Profil horaire sur 24 heures, pic à ${formatKwhAxis(axis.top)}`;
+  const title = t("chart.day.title", { top: format.kwhAxis(axis.top) });
   const cursor = useChartCursor(data.length, "point");
   const activeIndex = cursor.active;
   const activePoint = activeIndex === null ? undefined : data[activeIndex];
@@ -847,7 +853,7 @@ export const DayProfile = (props: {
                 fontSize={AXIS_FONT}
                 fill={AXIS_TEXT}
               >
-                {formatKwhAxis(tick)}
+                {format.kwhAxis(tick)}
               </text>
             </g>
           );
@@ -878,7 +884,7 @@ export const DayProfile = (props: {
               fontSize={LABEL_FONT}
               fill={AXIS_TEXT}
             >
-              {hourLabel(hour)}
+              {format.hour(hour)}
             </text>
           );
         })}
@@ -917,37 +923,37 @@ export const DayProfile = (props: {
 
       <ChartTooltip
         pointer={cursor.pointer}
-        title={activeIndex === null ? null : hourLabel(activeIndex)}
+        title={activeIndex === null ? null : format.hour(activeIndex)}
         rows={
           activePoint === undefined
             ? []
             : [
                 {
                   swatch: SWATCH_SOLAR,
-                  label: "Production",
-                  value: formatKwh(activePoint.production),
+                  label: t("chart.production"),
+                  value: format.kwh(activePoint.production),
                 },
                 {
                   swatch: SWATCH_SLATE,
-                  label: "Consommation",
-                  value: formatKwh(activePoint.consumption),
+                  label: t("chart.consumption"),
+                  value: format.kwh(activePoint.consumption),
                 },
                 {
                   swatch: SWATCH_VIOLET,
-                  label: "Décharge batterie",
-                  value: formatKwh(activePoint.discharged),
+                  label: t("chart.batteryDischarge"),
+                  value: format.kwh(activePoint.discharged),
                 },
                 {
                   swatch: SWATCH_SKY,
-                  label: "Soutirage réseau",
-                  value: formatKwh(activePoint.imported),
+                  label: t("chart.gridImport"),
+                  value: format.kwh(activePoint.imported),
                 },
               ]
         }
       />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
-        {DAY_LEGEND.map((item) => (
+        {dayLegend(t).map((item) => (
           <span key={item.label} className="inline-flex items-center gap-1.5">
             <span aria-hidden="true" className={`block ${item.swatch}`} />
             {item.label}
@@ -970,15 +976,15 @@ export type MonthFlow = {
   readonly consumption: number;
 };
 
-/** The legend of the annual overview, under the plot. */
-const YEAR_LEGEND = [
+/** The legend of the annual overview, under the plot, in the page's own words. */
+const yearLegend = (t: I18n["t"]) => [
   {
-    label: "Autoconsommée",
+    label: t("chart.selfConsumed"),
     swatch: "h-1 w-5 rounded-full bg-linear-to-r from-amber-300 to-orange-500",
   },
-  { label: "Injectée", swatch: "h-1 w-5 rounded-full bg-rose-400/35" },
-  { label: "Consommation", swatch: "h-0 w-5 border-t-2 border-dashed border-slate-300/60" },
-] as const;
+  { label: t("chart.injected"), swatch: "h-1 w-5 rounded-full bg-rose-400/35" },
+  { label: t("chart.consumption"), swatch: "h-0 w-5 border-t-2 border-dashed border-slate-300/60" },
+];
 
 /**
  * The headline visual of the year: what the array keeps stacked under what it gives away, against a
@@ -990,6 +996,7 @@ export const YearOverview = (props: {
   readonly height?: number;
   readonly caption?: string;
 }): ReactElement => {
+  const { t, format } = useI18n();
   const height = props.height ?? 300;
   const padding = { top: 16, right: 14, bottom: 26, left: 66 };
   const plotWidth = CHART_WIDTH - padding.left - padding.right;
@@ -1041,11 +1048,13 @@ export const YearOverview = (props: {
   const chartId = useChartId("year");
   const solarId = `${chartId}-solar`;
   const hatchId = `${chartId}-hatch`;
-  // `formatKwh` keeps a decimal below 100; a total of nothing reads better as "0 kWh".
-  const annual = (value: number): string => formatKwh(value, value === 0 ? 0 : undefined);
-  const title = `Production ${annual(totals.production)}, dont ${annual(
-    totals.selfConsumed,
-  )} autoconsommés, consommation ${annual(totals.consumption)}`;
+  // `kwh` keeps a decimal below 100; a total of nothing reads better as "0 kWh".
+  const annual = (value: number): string => format.kwh(value, value === 0 ? 0 : undefined);
+  const title = t("chart.year.title", {
+    production: annual(totals.production),
+    selfConsumed: annual(totals.selfConsumed),
+    consumption: annual(totals.consumption),
+  });
   const cursor = useChartCursor(data.length, "point");
   const activeIndex = cursor.active;
   const activePoint = activeIndex === null ? undefined : data[activeIndex];
@@ -1105,7 +1114,7 @@ export const YearOverview = (props: {
                 fontSize={AXIS_FONT}
                 fill={AXIS_TEXT}
               >
-                {formatKwhAxis(tick)}
+                {format.kwhAxis(tick)}
               </text>
             </g>
           );
@@ -1153,7 +1162,7 @@ export const YearOverview = (props: {
             fontSize={LABEL_FONT}
             fill={AXIS_TEXT}
           >
-            {monthShort(index + 1)}
+            {format.monthShort(index + 1)}
           </text>
         ))}
 
@@ -1197,7 +1206,7 @@ export const YearOverview = (props: {
         title={
           activePoint === undefined
             ? null
-            : `${monthShort((activeIndex ?? 0) + 1)} · ${formatKwh(nonNegative(activePoint.production))}`
+            : `${format.monthShort((activeIndex ?? 0) + 1)} · ${format.kwh(nonNegative(activePoint.production))}`
         }
         rows={
           activePoint === undefined
@@ -1205,25 +1214,29 @@ export const YearOverview = (props: {
             : [
                 {
                   swatch: SWATCH_SOLAR,
-                  label: "Autoconsommée",
-                  value: formatKwh(activeSelfConsumed),
+                  label: t("chart.selfConsumed"),
+                  value: format.kwh(activeSelfConsumed),
                 },
-                { swatch: SWATCH_HATCH, label: "Injectée", value: formatKwh(activeInjected) },
+                {
+                  swatch: SWATCH_HATCH,
+                  label: t("chart.injected"),
+                  value: format.kwh(activeInjected),
+                },
                 {
                   swatch: SWATCH_DASHED,
-                  label: "Consommation",
-                  value: formatKwh(activeConsumption),
+                  label: t("chart.consumption"),
+                  value: format.kwh(activeConsumption),
                 },
                 {
-                  label: "Couverture solaire",
-                  value: formatPct(activeCoverage),
+                  label: t("chart.coverage"),
+                  value: format.pct(activeCoverage),
                 },
               ]
         }
       />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
-        {YEAR_LEGEND.map((item) => (
+        {yearLegend(t).map((item) => (
           <span key={item.label} className="inline-flex items-center gap-1.5">
             <span aria-hidden="true" className={`block ${item.swatch}`} />
             {item.label}
@@ -1247,6 +1260,7 @@ export const EnergyBalance = (props: {
   readonly imported: number;
   readonly height?: number;
 }): ReactElement => {
+  const { t, format } = useI18n();
   const height = props.height ?? 168;
   const solarId = `${useChartId("balance")}-solar`;
 
@@ -1255,23 +1269,23 @@ export const EnergyBalance = (props: {
 
   const rows = [
     {
-      title: "Production",
-      noun: "production",
-      total: formatKwh(props.production),
+      title: t("chart.production"),
+      noun: t("chart.year.noun"),
+      total: format.kwh(props.production),
       ratio: producedTotal > 0 ? clamp01(props.selfConsumed / producedTotal) : 0,
-      solarLabel: "Autoconsommée",
+      solarLabel: t("chart.selfConsumed"),
       solarValue: props.selfConsumed,
-      otherLabel: "Injectée",
+      otherLabel: t("chart.injected"),
       otherValue: props.injected,
     },
     {
-      title: "Consommation",
-      noun: "consommation",
-      total: formatKwh(props.consumption),
+      title: t("chart.consumption"),
+      noun: t("chart.consumption.noun"),
+      total: format.kwh(props.consumption),
       ratio: consumedTotal > 0 ? clamp01(props.selfConsumed / consumedTotal) : 0,
-      solarLabel: "Solaire",
+      solarLabel: t("chart.solar"),
       solarValue: props.selfConsumed,
-      otherLabel: "Réseau",
+      otherLabel: t("chart.grid"),
       otherValue: props.imported,
     },
   ] as const;
@@ -1279,9 +1293,10 @@ export const EnergyBalance = (props: {
   const rowHeight = height / rows.length;
   const barHeight = Math.min(22, Math.max(10, rowHeight - 44));
   const gap = 2;
-  const title = `Répartition de l'énergie : ${formatPct(
-    rows[0]?.ratio ?? 0,
-  )} de la production autoconsommée, ${formatPct(rows[1]?.ratio ?? 0)} de la consommation couverte par le solaire`;
+  const title = t("chart.balance.title", {
+    production: format.pct(rows[0]?.ratio ?? 0),
+    consumption: format.pct(rows[1]?.ratio ?? 0),
+  });
 
   return (
     <svg {...frameProps(title, height)}>
@@ -1332,7 +1347,14 @@ export const EnergyBalance = (props: {
               fill={`url(#${solarId})`}
             >
               {/* A native hover answer, with no extra layout. */}
-              <title>{`${row.solarLabel} : ${formatKwh(row.solarValue)}, ${formatPct(row.ratio)} de la ${row.noun}`}</title>
+              <title>
+                {t("chart.balance.part", {
+                  label: row.solarLabel,
+                  value: format.kwh(row.solarValue),
+                  share: format.pct(row.ratio),
+                  noun: row.noun,
+                })}
+              </title>
             </rect>
             <rect
               x={otherX}
@@ -1344,7 +1366,14 @@ export const EnergyBalance = (props: {
               stroke={alpha(SKY_400, 0.45)}
               strokeWidth={1}
             >
-              <title>{`${row.otherLabel} : ${formatKwh(row.otherValue)}, ${formatPct(1 - row.ratio)} de la ${row.noun}`}</title>
+              <title>
+                {t("chart.balance.part", {
+                  label: row.otherLabel,
+                  value: format.kwh(row.otherValue),
+                  share: format.pct(1 - row.ratio),
+                  noun: row.noun,
+                })}
+              </title>
             </rect>
 
             {row.ratio >= 0.2 ? (
@@ -1356,7 +1385,7 @@ export const EnergyBalance = (props: {
                 fontWeight={600}
                 fill={PANEL_BACKGROUND}
               >
-                {formatPct(row.ratio)}
+                {format.pct(row.ratio)}
               </text>
             ) : null}
             {row.ratio <= 0.8 ? (
@@ -1368,12 +1397,12 @@ export const EnergyBalance = (props: {
                 fontWeight={600}
                 fill={SKY_400}
               >
-                {formatPct(1 - row.ratio)}
+                {format.pct(1 - row.ratio)}
               </text>
             ) : null}
 
             <text x={0} y={barY + barHeight + 14} fontSize={LABEL_FONT} fill={VALUE_TEXT}>
-              {`${row.solarLabel} · ${formatKwh(row.solarValue)}`}
+              {`${row.solarLabel} · ${format.kwh(row.solarValue)}`}
             </text>
             <text
               x={CHART_WIDTH}
@@ -1382,7 +1411,7 @@ export const EnergyBalance = (props: {
               fontSize={LABEL_FONT}
               fill={VALUE_TEXT}
             >
-              {`${row.otherLabel} · ${formatKwh(row.otherValue)}`}
+              {`${row.otherLabel} · ${format.kwh(row.otherValue)}`}
             </text>
           </g>
         );
@@ -1404,6 +1433,7 @@ export const SizingCurve = (props: {
   readonly data: readonly SizingPoint[];
   readonly height?: number;
 }): ReactElement => {
+  const { t, format } = useI18n();
   const height = props.height ?? 260;
   const padding = { top: 18, right: 16, bottom: 30, left: 68 };
   const plotWidth = CHART_WIDTH - padding.left - padding.right;
@@ -1445,8 +1475,8 @@ export const SizingCurve = (props: {
   const fillBase = zeroVisible ? yOf(0) : baseline;
   const title =
     count === 0
-      ? "Courbe de dimensionnement, aucune puissance simulée"
-      : `Valeur nette par puissance installée, de ${formatKw(kwcMin)} à ${formatKw(kwcMax)}`;
+      ? t("chart.sizing.empty")
+      : t("chart.sizing.title", { min: format.kw(kwcMin), max: format.kw(kwcMax) });
   // The slots are the simulated powers, not list indices, so an irregular grid still snaps right.
   const cursor = useChartCursor(
     count,
@@ -1499,7 +1529,7 @@ export const SizingCurve = (props: {
               fontSize={AXIS_FONT}
               fill={AXIS_TEXT}
             >
-              {formatEur(tick)}
+              {format.eur(tick)}
             </text>
           </g>
         );
@@ -1558,7 +1588,7 @@ export const SizingCurve = (props: {
               fontWeight={600}
               fill={AMBER_300}
             >
-              {`${formatKw(point.kwc)} · ${formatEur(point.npv)}`}
+              {`${format.kw(point.kwc)} · ${format.eur(point.npv)}`}
             </text>
           </g>
         );
@@ -1573,7 +1603,7 @@ export const SizingCurve = (props: {
             fontSize={LABEL_FONT}
             fill={AXIS_TEXT}
           >
-            {formatKw(kwcMin)}
+            {format.kw(kwcMin)}
           </text>
           <text
             x={padding.left + plotWidth}
@@ -1582,7 +1612,7 @@ export const SizingCurve = (props: {
             fontSize={LABEL_FONT}
             fill={AXIS_TEXT}
           >
-            {formatKw(kwcMax)}
+            {format.kw(kwcMax)}
           </text>
         </>
       ) : null}
@@ -1627,20 +1657,20 @@ export const SizingCurve = (props: {
 
       <ChartTooltip
         pointer={cursor.pointer}
-        title={activePoint === undefined ? null : formatKw(activePoint.kwc)}
+        title={activePoint === undefined ? null : format.kw(activePoint.kwc)}
         rows={
           activePoint === undefined
             ? []
             : [
                 {
                   swatch: SWATCH_SOLAR,
-                  label: "Valeur nette",
-                  value: formatEur(activePoint.npv),
+                  label: t("chart.netValue"),
+                  value: format.eur(activePoint.npv),
                 },
                 {
                   swatch: SWATCH_MONEY,
-                  label: "Économies par an",
-                  value: formatEurSigned(activePoint.savings),
+                  label: t("chart.savings"),
+                  value: format.eurSigned(activePoint.savings),
                 },
               ]
         }
@@ -1655,6 +1685,7 @@ export const PaybackMeter = (props: {
   readonly horizon: number;
   readonly height?: number;
 }): ReactElement => {
+  const { t, format } = useI18n();
   const height = props.height ?? 96;
   const trackHeight = 12;
   const trackTop = Math.round((height - trackHeight) / 2) + 6;
@@ -1685,17 +1716,17 @@ export const PaybackMeter = (props: {
           : "text-rose-400";
   const title =
     years === null
-      ? `Retour sur investissement inconnu, horizon de ${formatYears(horizon)}`
-      : `Retour sur investissement de ${formatYears(years)}, horizon de ${formatYears(horizon)}`;
+      ? t("chart.payback.unknown", { horizon: format.years(horizon) })
+      : t("chart.payback.title", { years: format.years(years), horizon: format.years(horizon) });
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-[11px] font-medium tracking-[0.2em] text-slate-400 uppercase">
-          Retour sur investissement
+          {t("chart.payback.label")}
         </span>
         <span className={`text-[22px] leading-none font-semibold tabular-nums ${valueTone}`}>
-          {formatYears(years)}
+          {format.years(years)}
         </span>
       </div>
 
@@ -1752,14 +1783,14 @@ export const PaybackMeter = (props: {
                 fontSize={LABEL_FONT}
                 fill={AXIS_TEXT}
               >
-                {formatYears(boundary)}
+                {format.years(boundary)}
               </text>
             </g>
           ) : null,
         )}
 
         <text x={0} y={trackBottom + 16} fontSize={LABEL_FONT} fill={AXIS_TEXT}>
-          {formatYears(0)}
+          {format.years(0)}
         </text>
         <text
           x={CHART_WIDTH}
@@ -1768,13 +1799,18 @@ export const PaybackMeter = (props: {
           fontSize={LABEL_FONT}
           fill={AXIS_TEXT}
         >
-          {formatYears(horizon)}
+          {format.years(horizon)}
         </text>
 
         {markerX === null ? null : (
           <g>
             {/* A native hover answer on the marker. */}
-            <title>{`Retour sur investissement : ${formatYears(years)}, horizon ${formatYears(horizon)}`}</title>
+            <title>
+              {t("chart.payback.point", {
+                years: format.years(years),
+                horizon: format.years(horizon),
+              })}
+            </title>
             <line
               x1={markerX}
               x2={markerX}

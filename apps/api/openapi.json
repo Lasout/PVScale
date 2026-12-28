@@ -185,6 +185,16 @@
             "title": "Csv Unit",
             "type": "string"
           },
+          "locale": {
+            "default": "fr",
+            "description": "Langue des phrases que le calcul r\u00e9dige lui-m\u00eame.",
+            "enum": [
+              "fr",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
           "location": {
             "$ref": "#/components/schemas/LocationSpec"
           },
@@ -937,6 +947,16 @@
       },
       "ProductionRequest": {
         "properties": {
+          "locale": {
+            "default": "fr",
+            "description": "Langue des phrases que le calcul r\u00e9dige lui-m\u00eame.",
+            "enum": [
+              "fr",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
           "location": {
             "$ref": "#/components/schemas/LocationSpec"
           },
@@ -1371,6 +1391,16 @@
           },
           "cost": {
             "$ref": "#/components/schemas/CostSpec"
+          },
+          "locale": {
+            "default": "fr",
+            "description": "Langue des phrases que le calcul r\u00e9dige lui-m\u00eame (verdicts, notes, avertissements de lecture). `fr` par d\u00e9faut ; les nombres suivent la m\u00eame langue.",
+            "enum": [
+              "fr",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
           },
           "location": {
             "$ref": "#/components/schemas/LocationSpec"

@@ -15,6 +15,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from api.solar import messages
+
 # kg CO2eq avoided per kWh of PV production: the French mix (RTE, 2023, ~52 gCO2eq/kWh).
 GRID_CARBON_INTENSITY = 0.052
 
@@ -521,34 +523,40 @@ def evaluate(
     return scenario, dispatch
 
 
-def battery_verdict(scenario: Scenario, reference: Scenario, battery_capex_eur: float) -> tuple[str, str]:
+def battery_verdict(
+    scenario: Scenario,
+    reference: Scenario,
+    battery_capex_eur: float,
+    locale: messages.Locale = messages.DEFAULT_LOCALE,
+) -> tuple[str, str]:
     """Whether the battery pays for itself, and why, in one sentence each."""
     extra_savings = scenario.savings_eur - reference.savings_eur
     if battery_capex_eur <= 0:
-        return ("sans", "Aucune batterie retenue.")
+        return ("sans", messages.say(locale, "battery.none"))
     if extra_savings <= 0:
-        return (
-            "defavorable",
-            "La batterie ne réduit pas la facture ici : le solaire est déjà entièrement consommé dans l'heure.",
-        )
+        return ("defavorable", messages.say(locale, "battery.futile"))
     payback = battery_capex_eur / extra_savings
     gained = scenario.self_consumed_kwh - reference.self_consumed_kwh
-    note = (
-        f"{gained:.0f} kWh de solaire supplémentaires consommés par an, "
-        f"{scenario.battery_cycles:.0f} cycles par an."
+    note = messages.say(
+        locale,
+        "battery.detail",
+        gained=messages.num(locale, gained),
+        cycles=messages.num(locale, scenario.battery_cycles),
     )
     if payback <= 8:
-        return ("pertinente", f"Retour sur investissement en {payback:.1f} ans. {note}")
+        return (
+            "pertinente",
+            f"{messages.say(locale, 'battery.payback', payback=messages.num(locale, payback, 1))} {note}",
+        )
     if payback <= 15:
-        return ("a_arbitrer", f"Retour sur investissement en {payback:.1f} ans, proche de la durée de vie. {note}")
-    return ("non_pertinente", f"Retour sur investissement en {payback:.0f} ans, trop long. {note}")
-
-
-def _fr(value: float) -> str:
-    """A number as French reads it: thousands grouped by a narrow no-break space, a real minus sign."""
-    grouped = f"{value:,.0f}".replace(",", "\u202f")
-
-    return grouped.replace("-", "\u2212")
+        return (
+            "a_arbitrer",
+            f"{messages.say(locale, 'battery.payback_near', payback=messages.num(locale, payback, 1))} {note}",
+        )
+    return (
+        "non_pertinente",
+        f"{messages.say(locale, 'battery.payback_far', payback=messages.num(locale, payback))} {note}",
+    )
 
 
 def quote_verdict(
@@ -558,6 +566,7 @@ def quote_verdict(
     price_per_kwc: float,
     market_per_kwc: float,
     horizon_years: int,
+    locale: messages.Locale = messages.DEFAULT_LOCALE,
 ) -> tuple[str, str]:
     """Whether a quote the user already holds is worth signing, and why, in one sentence.
 
@@ -569,50 +578,55 @@ def quote_verdict(
     gap = quote.economics.npv_eur - best.economics.npv_eur
     over = market_per_kwc > 0 and price_per_kwc > market_per_kwc * 1.05
     share = abs(price_per_kwc - market_per_kwc) / market_per_kwc * 100 if market_per_kwc > 0 else 0.0
-    price_note = (
-        f"{_fr(price_per_kwc)} €/kWc, soit {_fr(share)} % "
-        f"{'de plus' if over else 'de moins'} que le prix de référence du modèle "
-        f"({_fr(market_per_kwc)} €/kWc)."
-        if market_per_kwc > 0
-        else f"{_fr(price_per_kwc)} €/kWc."
+    price_key = "quote.price_plain"
+
+    if market_per_kwc > 0:
+        price_key = "quote.price_over" if over else "quote.price_under"
+
+    price_note = messages.say(
+        locale,
+        price_key,
+        price=messages.num(locale, price_per_kwc),
+        share=messages.num(locale, share),
+        market=messages.num(locale, market_per_kwc),
     )
-    battery = f" et {best.battery_kwh:.0f} kWh de batterie" if best.battery_kwh > 0 else ""
-    reference = f"la configuration recommandée ({best.kwc:.0f} kWc{battery})"
-    payback = f"{quote.economics.payback_years:.1f} ans" if quote.economics.payback_years else None
+    battery = (
+        messages.say(
+            locale,
+            "quote.size_battery",
+            kwc=messages.num(locale, best.kwc),
+            battery=messages.num(locale, best.battery_kwh),
+        )
+        if best.battery_kwh > 0
+        else messages.say(locale, "quote.size", kwc=messages.num(locale, best.kwc))
+    )
+    reference = messages.say(locale, "quote.reference", size=battery)
+    payback = messages.num(locale, quote.economics.payback_years, 1) if quote.economics.payback_years else None
+
+    def note(key: str, **extra: object) -> str:
+        return messages.say(
+            locale,
+            key,
+            horizon=horizon_years,
+            gap=messages.num(locale, gap),
+            reference=reference,
+            price=price_note,
+            **extra,
+        )
 
     if quote.economics.npv_eur < 0:
-        return (
-            "defavorable",
-            f"À ce prix, le devis ne se rembourse pas sur {horizon_years} ans : "
-            f"{_fr(quote.economics.npv_eur)} € de valeur nette sur la durée de vie. {price_note}",
-        )
+        return "defavorable", note("quote.unpayable", npv=messages.num(locale, quote.economics.npv_eur))
 
     if not over and gap >= 0:
-        return (
-            "pertinente",
-            f"Ce devis fait au moins aussi bien que {reference} "
-            f"({_fr(gap)} € de valeur nette). {price_note}",
-        )
+        return "pertinente", note("quote.better")
 
     if payback is None:
-        return (
-            "a_arbitrer",
-            f"Le retour sur investissement dépasse l'horizon de {horizon_years} ans, pour "
-            f"{_fr(gap)} € de valeur nette de moins que {reference}. {price_note}",
-        )
+        return "a_arbitrer", note("quote.beyond")
 
     if over:
-        return (
-            "a_arbitrer",
-            f"Rentable en {payback}, mais {gap:+.0f} € de valeur nette de moins que {reference}. "
-            f"{price_note} Demandez une contre-offre à puissance égale.",
-        )
+        return "a_arbitrer", note("quote.dearer", payback=payback)
 
-    return (
-        "a_arbitrer",
-        f"Rentable en {payback}, {gap:+.0f} € de valeur nette de moins que {reference}. "
-        f"{price_note}",
-    )
+    return "a_arbitrer", note("quote.behind", payback=payback)
 
 
 def recommend(scenarios: list[Scenario], criterion: str = "npv") -> Scenario:

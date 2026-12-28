@@ -189,6 +189,11 @@ class StudyRequest(BaseModel):
     year: int | None = Field(
         default=None, ge=2005, le=2023, description="Année météo PVGIS ; `null` prend l'année par défaut."
     )
+    locale: Literal["fr", "en"] = Field(
+        default="fr",
+        description="Langue des phrases que le calcul rédige lui-même (verdicts, notes, "
+        "avertissements de lecture). `fr` par défaut ; les nombres suivent la même langue.",
+    )
 
 
 class PlaneReport(BaseModel):
@@ -377,6 +382,9 @@ class ProductionRequest(BaseModel):
     location: LocationSpec
     plant: PlantSpec = Field(default_factory=PlantSpec)
     year: int | None = Field(default=None, ge=2005, le=2023)
+    locale: Literal["fr", "en"] = Field(
+        default="fr", description="Langue des phrases que le calcul rédige lui-même."
+    )
 
 
 class LocationHit(BaseModel):
@@ -400,6 +408,9 @@ class ConsumptionAnalyseRequest(BaseModel):
     csv_unit: CsvUnit = "auto"
     csv_has_header: bool | None = None
     annual_kwh: float | None = None
+    locale: Literal["fr", "en"] = Field(
+        default="fr", description="Langue des phrases que le calcul rédige lui-même."
+    )
 
 
 class ConsumptionAnalyseResponse(BaseModel):
