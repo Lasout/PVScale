@@ -88,12 +88,20 @@ class DesktopInfo(BaseModel):
 
 
 # The manifest route of the web app is a server route, which a prerendered build cannot serve. The
-# desktop server answers it instead, from the two icons the build copies beside the pages: a browser
-# can then install the app in a window of its own, off a local URL.
+# desktop server answers it instead, from the icons the build copies beside the pages: a browser can
+# then install the app in a window of its own, off a local URL. The four entries are the ones the web
+# app's own manifest carries — the `maskable` pair is what a launcher crops into its own shape — and
+# they come from the repository's `icons/` kit.
 MANIFEST_PATH = "/manifest.webmanifest"
 MANIFEST_NAME = "PVScale"
 MANIFEST_BACKGROUND = "#ffffff"
-ICONS = ((192, "icons/app-icon-192.png"), (512, "icons/app-icon-512.png"))
+MANIFEST_THEME = "#0B1D36"
+ICONS = (
+    (192, "icons/app-icon-192.png", "any"),
+    (512, "icons/app-icon-512.png", "any"),
+    (192, "icons/app-icon-maskable-192.png", "maskable"),
+    (512, "icons/app-icon-maskable-512.png", "maskable"),
+)
 
 
 def _inside(root: Path, requested: str) -> Path | None:
@@ -182,8 +190,13 @@ def create_desktop_app(web: Path) -> FastAPI:
         async def manifest() -> Response:
             """The web app manifest, so the browser can install this local app in its own window."""
             icons = [
-                {"src": f"/{path}", "sizes": f"{size}x{size}", "type": "image/png"}
-                for size, path in ICONS
+                {
+                    "src": f"/{path}",
+                    "sizes": f"{size}x{size}",
+                    "type": "image/png",
+                    "purpose": purpose,
+                }
+                for size, path, purpose in ICONS
                 if (root / path).is_file()
             ]
 
@@ -196,7 +209,7 @@ def create_desktop_app(web: Path) -> FastAPI:
                     "scope": "/",
                     "display": "standalone",
                     "background_color": MANIFEST_BACKGROUND,
-                    "theme_color": MANIFEST_BACKGROUND,
+                    "theme_color": MANIFEST_THEME,
                     "icons": icons,
                 },
                 media_type="application/manifest+json",

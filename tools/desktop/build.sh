@@ -308,6 +308,8 @@ cp -R apps/web/.output/public/. "$BUNDLE/web/"
 mkdir -p "$BUNDLE/web/icons"
 cp icons/web/icon-192.png "$BUNDLE/web/icons/app-icon-192.png"
 cp icons/web/icon-512.png "$BUNDLE/web/icons/app-icon-512.png"
+cp icons/web/icon-maskable-192.png "$BUNDLE/web/icons/app-icon-maskable-192.png"
+cp icons/web/icon-maskable-512.png "$BUNDLE/web/icons/app-icon-maskable-512.png"
 
 # The pre-compressed copies nitro writes for the deployed server: this one serves the plain files.
 find "$BUNDLE/web" \( -name '*.br' -o -name '*.gz' \) -delete

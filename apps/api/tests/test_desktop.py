@@ -19,6 +19,8 @@ PAGES = {
     "assets/index-abc123.js": "console.log('pvscale');",
     "icons/app-icon-192.png": "png192",
     "icons/app-icon-512.png": "png512",
+    "icons/app-icon-maskable-192.png": "png192m",
+    "icons/app-icon-maskable-512.png": "png512m",
 }
 
 
@@ -132,7 +134,12 @@ def test_the_manifest_is_the_desktop_one(client: TestClient) -> None:
 
     assert manifest["start_url"] == "/"
     assert manifest["display"] == "standalone"
-    assert [icon["sizes"] for icon in manifest["icons"]] == ["192x192", "512x512"]
+    assert [(icon["sizes"], icon["purpose"]) for icon in manifest["icons"]] == [
+        ("192x192", "any"),
+        ("512x512", "any"),
+        ("192x192", "maskable"),
+        ("512x512", "maskable"),
+    ]
 
 
 def test_a_build_without_pages_is_refused(tmp_path: Path) -> None:

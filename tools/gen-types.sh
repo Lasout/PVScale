@@ -53,6 +53,21 @@ replace_client() {
   mv "$staged" "$CLIENT"
 }
 
+# `diff` that ignores a carriage return at the end of a line. A Windows checkout holds CRLF files and
+# the generator writes LF, so a byte comparison would call every file drifted for that reason alone.
+# The option is GNU's: it is used where it exists, and macOS's BSD diff (where the problem does not
+# arise) simply compares bytes as before.
+diff_lines() {
+  local mode="$1"
+  shift
+
+  if diff --strip-trailing-cr /dev/null /dev/null >/dev/null 2>&1; then
+    diff "$mode" --strip-trailing-cr "$@"
+  else
+    diff "$mode" "$@"
+  fi
+}
+
 # The spec and the client are compared and replaced separately: replacing the client briefly removes
 # it, so only a client that drifted is replaced.
 check() {
@@ -67,15 +82,15 @@ check() {
     echo "$CLIENT is missing" >"$scratch/diff"
     replace_client "$client"
     drift=1
-  elif ! diff -ru "$CLIENT" "$client" >"$scratch/diff"; then
+  elif ! diff_lines -ru "$CLIENT" "$client" >"$scratch/diff"; then
     replace_client "$client"
     drift=1
   fi
   # A spec that was never written has nothing to drift from; the client is the contract.
-  if [ -f "$SPEC" ] && ! diff -u "$SPEC" "$spec" >>"$scratch/diff"; then
+  if [ -f "$SPEC" ] && ! diff_lines -u "$SPEC" "$spec" >>"$scratch/diff"; then
     drift=1
   fi
-  cmp -s "$spec" "$SPEC" || cp "$spec" "$SPEC"
+  diff_lines -q "$SPEC" "$spec" >/dev/null 2>&1 || cp "$spec" "$SPEC"
   if [ "$drift" = 1 ]; then
     head -n 60 "$scratch/diff"
     echo "The API spec or the generated client did not match the API's routes (first 60 diff lines above)." >&2
