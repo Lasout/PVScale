@@ -12,6 +12,8 @@ _Français : le journal est publié en anglais depuis la 0.2.3 ; l'historique de
 
 ## [Unreleased]
 
+## [0.2.3] — 2026-12-28
+
 ### Added
 
 - **Linux and macOS builds.** `--target linux` produces a real AppImage (desktop entry, icon,
@@ -117,7 +119,8 @@ usable online or as a portable executable.
 - The prices come from a dated grid; a new CRE deliberation requires an update of the repository
   (`apps/api/src/api/solar/tariffs.py`).
 
-[Unreleased]: https://github.com/Lasout/PVScale/compare/v0.2.2...master
+[Unreleased]: https://github.com/Lasout/PVScale/compare/v0.2.3...master
+[0.2.3]: https://github.com/Lasout/PVScale/releases/tag/v0.2.3
 [0.2.2]: https://github.com/Lasout/PVScale/releases/tag/v0.2.2
 [0.2.1]: https://github.com/Lasout/PVScale/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Lasout/PVScale/releases/tag/v0.2.0
