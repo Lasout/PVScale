@@ -38,11 +38,15 @@ jobs:
 
       - uses: astral-sh/setup-uv@v5
 
-      # The desktop build needs the workspace's TypeScript dependencies for `nx run web:build`, and
-      # nothing from the Python workspace: its runtime is downloaded and assembled by the script.
-      # `--frozen-lockfile` keeps the runner on the versions the tag pinned.
+      # The desktop build needs the workspace's TypeScript dependencies for `nx run web:build`. The
+      # Python workspace is installed too, and not for the build: `bun run check` below runs targets
+      # that invoke `uv run --no-sync` (`ty`, `pytest`, the regenerated client), which need a `.venv`
+      # to exist already — without this step they fail with "Failed to spawn". `--frozen-lockfile`
+      # and `--frozen` keep the runner on the versions the tag pinned.
       - name: Install workspace dependencies
-        run: bun install --frozen-lockfile
+        run: |
+          bun install --frozen-lockfile
+          bash tools/uv.sh sync --all-packages --frozen
 
       - name: Check the tagged commit
         run: bun run check
