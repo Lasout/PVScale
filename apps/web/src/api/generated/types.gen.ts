@@ -602,6 +602,102 @@ export type ProfileOptions = {
 };
 
 /**
+ * QuoteOut
+ *
+ * A quote, evaluated hour by hour, and set beside the configuration the study would pick.
+ */
+export type QuoteOut = {
+    /**
+     * Battery Kwh
+     */
+    battery_kwh: number;
+    /**
+     * La configuration que l'étude recommande, à comparer.
+     */
+    best: ScenarioOut;
+    /**
+     * Capex Gap Eur
+     *
+     * Prix du devis moins le coût de la configuration recommandée.
+     */
+    capex_gap_eur: number;
+    /**
+     * Kwc
+     */
+    kwc: number;
+    /**
+     * Market Gap Pct
+     *
+     * Écart du prix par kWc au modèle : +12 = 12 % plus cher.
+     */
+    market_gap_pct: number;
+    /**
+     * Market Price Per Kwc Eur
+     *
+     * Le prix par kWc du modèle de coût de l'étude, pour situer le devis.
+     */
+    market_price_per_kwc_eur: number;
+    /**
+     * Npv Gap Eur
+     *
+     * Valeur du devis moins celle de la configuration recommandée.
+     */
+    npv_gap_eur: number;
+    /**
+     * Payback Gap Years
+     *
+     * Années de retour de plus que la configuration recommandée.
+     */
+    payback_gap_years?: number | null;
+    /**
+     * Price Eur
+     */
+    price_eur: number;
+    /**
+     * Price Per Kwc Eur
+     */
+    price_per_kwc_eur: number;
+    scenario: ScenarioOut;
+    /**
+     * Verdict
+     */
+    verdict: 'pertinente' | 'a_arbitrer' | 'non_pertinente' | 'defavorable' | 'sans';
+    /**
+     * Verdict Note
+     */
+    verdict_note: string;
+};
+
+/**
+ * QuoteSpec
+ *
+ * A quote the user already holds: what it costs, and what it installs.
+ *
+ * The study prices its own grid from a cost model (€/kWc, a fixed part, €/kWh of battery). A quote
+ * is the opposite: the price is known, and the question is what that configuration is worth.
+ */
+export type QuoteSpec = {
+    /**
+     * Battery Kwh
+     *
+     * Capacité de la batterie du devis ; 0 : aucune.
+     */
+    battery_kwh?: number;
+    /**
+     * Kwc
+     *
+     * Puissance crête des panneaux du devis.
+     */
+    kwc: number;
+    /**
+     * Price Eur
+     *
+     * Prix total du devis, TTC, pose et raccordement compris.
+     */
+    price_eur: number;
+};
+
+/**
  * ScenarioOut
  */
 export type ScenarioOut = {
@@ -771,6 +867,10 @@ export type StudyRequest = {
     cost?: CostSpec;
     location: LocationSpec;
     plant?: PlantSpec;
+    /**
+     * Le devis que l'utilisateur a déjà : il est alors évalué tel quel, à son prix et à sa puissance, en plus de la grille optimisée.
+     */
+    quote?: QuoteSpec | null;
     sizing?: SizingSpec;
     tariff?: TariffSpec;
     /**
@@ -791,6 +891,10 @@ export type StudyResponse = {
      * Monthly
      */
     monthly: Array<MonthOut>;
+    /**
+     * Le devis évalué, quand la demande en portait un.
+     */
+    quote?: QuoteOut | null;
     recommended: ScenarioOut;
     /**
      * Scenarios

@@ -209,6 +209,13 @@ const StudyPage = () => {
   const [criterion, setCriterion] = useState<Criterion>("coverage");
   const [arbitrage, setArbitrage] = useState(false);
 
+  // A quote the user already holds: its price and its sizes are fixed, so the study evaluates it as
+  // it stands instead of pricing a size of its own.
+  const [quoteEnabled, setQuoteEnabled] = useState(false);
+  const [quotePrice, setQuotePrice] = useState(14000);
+  const [quoteKwc, setQuoteKwc] = useState(6);
+  const [quoteBattery, setQuoteBattery] = useState(0);
+
   const [study, setStudy] = useState<StudyResponse | null>(null);
 
   const year = 2021;
@@ -379,6 +386,9 @@ const StudyPage = () => {
         criterion,
       },
       battery,
+      quote: quoteEnabled
+        ? { price_eur: quotePrice, kwc: quoteKwc, battery_kwh: quoteBattery }
+        : null,
       year,
     });
   };
@@ -752,7 +762,7 @@ const StudyPage = () => {
               <SectionTitle
                 eyebrow="4 · Installation"
                 title="Ce que coûte le devis"
-                hint="Les prix 2026 observés vont de 1,4 à 3,5 €/Wc selon la taille et la région."
+                hint="Les prix 2026 observés vont de 1 400 à 3 500 €/kWc selon la taille et la région."
               />
               <div className="mt-5 grid gap-5 sm:grid-cols-2">
                 <Field
@@ -820,6 +830,68 @@ const StudyPage = () => {
                   />
                 </div>
               ) : null}
+            </Card>
+
+            <Card as="section">
+              <SectionTitle
+                eyebrow="5 · Devis"
+                title="Évaluer un devis existant"
+                hint="Un devis fixe le prix et la taille à la fois : saisis tels quels, le calcul juge ce devis à son propre prix au lieu de chiffrer une puissance. La grille optimisée reste calculée à côté, pour comparer."
+              />
+              <div className="mt-5 flex flex-col gap-5">
+                <Toggle
+                  id="quote-enabled"
+                  checked={quoteEnabled}
+                  onChange={setQuoteEnabled}
+                  label="J'ai reçu un devis"
+                  hint="Le devis est simulé heure par heure à son propre prix, puis mis en regard de la configuration recommandée."
+                />
+                {quoteEnabled ? (
+                  <div className="grid gap-5 sm:grid-cols-3">
+                    <Field
+                      label="Prix total"
+                      htmlFor="quote-price"
+                      hint="TTC, pose et raccordement compris."
+                    >
+                      <NumberInput
+                        id="quote-price"
+                        value={quotePrice}
+                        onChange={setQuotePrice}
+                        min={1000}
+                        max={60000}
+                        step={100}
+                        unit="€"
+                      />
+                    </Field>
+                    <Field
+                      label="Puissance"
+                      htmlFor="quote-kwc"
+                      hint="Puissance crête des panneaux du devis."
+                    >
+                      <NumberInput
+                        id="quote-kwc"
+                        value={quoteKwc}
+                        onChange={setQuoteKwc}
+                        min={0.5}
+                        max={30}
+                        step={0.5}
+                        unit="kWc"
+                      />
+                    </Field>
+                    <Field label="Batterie du devis" htmlFor="quote-battery" hint="0 si aucune.">
+                      <NumberInput
+                        id="quote-battery"
+                        value={quoteBattery}
+                        onChange={setQuoteBattery}
+                        min={0}
+                        max={30}
+                        step={0.5}
+                        unit="kWh"
+                      />
+                    </Field>
+                  </div>
+                ) : null}
+              </div>
             </Card>
           </div>
 

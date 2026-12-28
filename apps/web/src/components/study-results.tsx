@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type {
   MonthOut,
+  QuoteOut,
   ScenarioOut,
   StudyResponse,
   TariffComparisonOut,
@@ -19,6 +20,8 @@ import {
   formatEur,
   formatEurSigned,
   formatKwh,
+  formatKwhCapacity,
+  formatKw,
   formatPct,
   formatYears,
   monthShort,
@@ -48,6 +51,15 @@ const CRITERION_NOTE: Record<Criterion, string> = {
   payback: "le retour sur investissement le plus court",
   coverage: "la plus grande installation encore rentable",
 };
+
+/** The tone a verdict reads in as a note; a quote's verdict is not a battery's. */
+const QUOTE_CALLOUT_TONE = {
+  pertinente: "success",
+  a_arbitrer: "warn",
+  non_pertinente: "danger",
+  defavorable: "danger",
+  sans: "info",
+} as const;
 
 const toMonthPoint = (month: MonthOut) => ({
   production: month.production,
@@ -122,6 +134,107 @@ const ScenarioHeader = ({
           years={recommended.economics.payback_years}
           horizon={study.settings.horizon_years ?? 25}
         />
+      </div>
+    </Card>
+  );
+};
+
+/**
+ * The quote the user already holds, set beside the study's own recommendation.
+ *
+ * A quote prices a job where the study prices a size: the question is not what the installation
+ * should be, but whether this one, at this price, beats the configuration the study would pick.
+ */
+const QuoteSection = ({
+  study,
+  quote,
+}: {
+  readonly study: StudyResponse;
+  readonly quote: QuoteOut;
+}) => {
+  const sizing =
+    quote.battery_kwh > 0
+      ? `${formatKw(quote.kwc)} et ${formatKwhCapacity(quote.battery_kwh)} de batterie`
+      : `${formatKw(quote.kwc)}, sans batterie`;
+  const bestSizing =
+    quote.best.battery_kwh > 0
+      ? `${formatKw(quote.best.kwc)} et ${formatKwhCapacity(quote.best.battery_kwh)} de batterie`
+      : `${formatKw(quote.best.kwc)}, sans batterie`;
+  // The market gap is a share of the reference price, so the direction reads as words instead of a
+  // sign: a signed percentage next to a positive price is read the wrong way.
+  const marketNote =
+    Math.abs(quote.market_gap_pct) < 0.5
+      ? "au prix de référence"
+      : `${formatPct(Math.abs(quote.market_gap_pct) / 100)} ${
+          quote.market_gap_pct > 0 ? "plus cher" : "moins cher"
+        } que le prix de référence`;
+  const paybackGap = quote.payback_gap_years ?? null;
+  const paybackNote =
+    paybackGap === null
+      ? "retour non comparable : l'une des deux configurations ne se rembourse pas dans l'horizon"
+      : Math.abs(paybackGap) < 0.05
+        ? `le même retour que la recommandation (${formatYears(quote.best.economics.payback_years)})`
+        : `${formatYears(Math.abs(paybackGap))} ${
+            paybackGap > 0 ? "de plus" : "de moins"
+          } que la recommandation (${formatYears(quote.best.economics.payback_years)})`;
+
+  return (
+    <Card>
+      <SectionTitle
+        eyebrow="Votre devis"
+        title={`Ce que vaut ce devis : ${sizing} à ${formatEur(quote.price_eur)}`}
+        hint={`Le devis est simulé heure par heure à son propre prix, pas au modèle de coût de l'étude, puis mis en regard de la configuration recommandée : ${bestSizing}.`}
+        right={<Chip tone={VERDICT_TONE[quote.verdict]}>{VERDICT_LABEL[quote.verdict]}</Chip>}
+      />
+      <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat
+          label="Prix du devis"
+          value={formatEur(quote.price_eur)}
+          hint={`${formatEurSigned(quote.capex_gap_eur)} par rapport au coût de la recommandation (${formatEur(quote.best.economics.capex_eur)})`}
+          emphasis
+        />
+        <Stat
+          label="Prix par kWc"
+          value={`${formatEur(quote.price_per_kwc_eur)}/kWc`}
+          hint={`${marketNote} (${formatEur(quote.market_price_per_kwc_eur)}/kWc)`}
+          tone={quote.market_gap_pct > 0.5 ? "neutral" : "money"}
+        />
+        <Stat
+          label="Valeur nette"
+          value={formatEurSigned(quote.npv_gap_eur)}
+          hint={`${formatEurSigned(quote.scenario.economics.npv_eur)} pour le devis, ${formatEurSigned(quote.best.economics.npv_eur)} pour la recommandation, sur ${study.settings.horizon_years ?? 25} ans`}
+          tone={quote.npv_gap_eur >= 0 ? "money" : "neutral"}
+        />
+        <Stat
+          label="Retour"
+          value={formatYears(quote.scenario.economics.payback_years)}
+          hint={paybackNote}
+        />
+      </div>
+      <div className="mt-5 grid gap-6 border-t border-white/5 pt-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-3">
+          <Stat
+            label="Couverture du devis"
+            value={formatPct(quote.scenario.coverage_rate)}
+            hint={`${formatKwh(quote.scenario.pv_covered_kwh)} de votre consommation`}
+            tone="grid"
+          />
+          <Progress value={quote.scenario.coverage_rate} tone="grid" />
+        </div>
+        <div className="flex flex-col gap-3">
+          <Stat
+            label="Autoconsommation du devis"
+            value={formatPct(quote.scenario.self_consumption_rate)}
+            hint={`${formatKwh(quote.scenario.self_consumed_kwh)} sur ${formatKwh(quote.scenario.production_kwh)} produits`}
+            tone="solar"
+          />
+          <Progress value={quote.scenario.self_consumption_rate} tone="solar" />
+        </div>
+      </div>
+      <div className="mt-5">
+        <Callout tone={QUOTE_CALLOUT_TONE[quote.verdict]} title="Lecture">
+          {quote.verdict_note}
+        </Callout>
       </div>
     </Card>
   );
@@ -439,6 +552,9 @@ export const StudyResults = ({
 }) => (
   <div className="flex flex-col gap-5">
     <ScenarioHeader study={study} criterion={criterion} />
+    {study.quote === null || study.quote === undefined ? null : (
+      <QuoteSection study={study} quote={study.quote} />
+    )}
     <FlowCards study={study} />
     <YearSection study={study} />
     <DaySection study={study} />

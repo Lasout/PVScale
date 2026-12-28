@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
@@ -35,6 +35,13 @@ const RouteComponent = () => null;
 
 /** The generated app's root, whose `.env` holds `APP_NAME`. */
 const WORKSPACE_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+
+/** The release this bundle belongs to: the root manifest is the one place a version is written. */
+const APP_VERSION = (
+  JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
+    version?: string;
+  }
+).version ?? "0.0.0";
 
 /**
  * Whether this build is the desktop one, whose pages are prerendered rather than rendered per
@@ -92,6 +99,8 @@ export default defineConfig(async ({ command, mode }) => ({
     "import.meta.env.APP_NAME": JSON.stringify(
       loadEnv(mode, WORKSPACE_ROOT, "APP_NAME").APP_NAME ?? ""
     ),
+    // `src/version.ts` reads it, and the footer shows it, so a support question names a release.
+    "import.meta.env.APP_VERSION": JSON.stringify(APP_VERSION),
   },
   server: {
     port: 3001,

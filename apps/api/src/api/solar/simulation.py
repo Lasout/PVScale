@@ -436,8 +436,13 @@ def evaluate(
     settings: StudySettings,
     baseline_bill: float,
     keep_series: bool = False,
+    capex_override: float | None = None,
 ) -> tuple[Scenario, Dispatch]:
-    """One (kWc, battery) pair, priced against the user's tariff."""
+    """One (kWc, battery) pair, priced against the user's tariff.
+
+    `capex_override` prices a quote: the user's own total, instead of the cost model's
+    `fixed + kWc × €/kWc + kWh × €/kWh`.
+    """
     dispatch, energy_bill = simulate(
         pv_kwh_per_kwp=pv_kwh_per_kwp,
         kwc=kwc,
@@ -462,7 +467,11 @@ def evaluate(
     bill_with = energy_bill + subscription_eur + injection_surcharge - injected_revenue
     savings = baseline_bill - bill_with
 
-    capex = settings.fixed_cost_eur + kwc * settings.capex_per_kwc + battery_kwh * settings.battery_capex_per_kwh
+    capex = (
+        capex_override
+        if capex_override is not None
+        else settings.fixed_cost_eur + kwc * settings.capex_per_kwc + battery_kwh * settings.battery_capex_per_kwh
+    )
     economics = economics_of(
         capex_eur=capex,
         annual_savings_eur=savings,
@@ -533,6 +542,77 @@ def battery_verdict(scenario: Scenario, reference: Scenario, battery_capex_eur: 
     if payback <= 15:
         return ("a_arbitrer", f"Retour sur investissement en {payback:.1f} ans, proche de la durée de vie. {note}")
     return ("non_pertinente", f"Retour sur investissement en {payback:.0f} ans, trop long. {note}")
+
+
+def _fr(value: float) -> str:
+    """A number as French reads it: thousands grouped by a narrow no-break space, a real minus sign."""
+    grouped = f"{value:,.0f}".replace(",", "\u202f")
+
+    return grouped.replace("-", "\u2212")
+
+
+def quote_verdict(
+    quote: Scenario,
+    best: Scenario,
+    *,
+    price_per_kwc: float,
+    market_per_kwc: float,
+    horizon_years: int,
+) -> tuple[str, str]:
+    """Whether a quote the user already holds is worth signing, and why, in one sentence.
+
+    The price is the quote's own; the rest — production, self-consumption, bill — is simulated
+    exactly as the study's scenarios are. A quote that pays for itself is judged against the best
+    configuration the study found, named in the sentence: a 6 kWc quote compared with a 2 kWc
+    recommendation is not a difference of price, and the reader must be able to see which is which.
+    """
+    gap = quote.economics.npv_eur - best.economics.npv_eur
+    over = market_per_kwc > 0 and price_per_kwc > market_per_kwc * 1.05
+    share = abs(price_per_kwc - market_per_kwc) / market_per_kwc * 100 if market_per_kwc > 0 else 0.0
+    price_note = (
+        f"{_fr(price_per_kwc)} €/kWc, soit {_fr(share)} % "
+        f"{'de plus' if over else 'de moins'} que le prix de référence du modèle "
+        f"({_fr(market_per_kwc)} €/kWc)."
+        if market_per_kwc > 0
+        else f"{_fr(price_per_kwc)} €/kWc."
+    )
+    battery = f" et {best.battery_kwh:.0f} kWh de batterie" if best.battery_kwh > 0 else ""
+    reference = f"la configuration recommandée ({best.kwc:.0f} kWc{battery})"
+    payback = f"{quote.economics.payback_years:.1f} ans" if quote.economics.payback_years else None
+
+    if quote.economics.npv_eur < 0:
+        return (
+            "defavorable",
+            f"À ce prix, le devis ne se rembourse pas sur {horizon_years} ans : "
+            f"{_fr(quote.economics.npv_eur)} € de valeur nette sur la durée de vie. {price_note}",
+        )
+
+    if not over and gap >= 0:
+        return (
+            "pertinente",
+            f"Ce devis fait au moins aussi bien que {reference} "
+            f"({_fr(gap)} € de valeur nette). {price_note}",
+        )
+
+    if payback is None:
+        return (
+            "a_arbitrer",
+            f"Le retour sur investissement dépasse l'horizon de {horizon_years} ans, pour "
+            f"{_fr(gap)} € de valeur nette de moins que {reference}. {price_note}",
+        )
+
+    if over:
+        return (
+            "a_arbitrer",
+            f"Rentable en {payback}, mais {gap:+.0f} € de valeur nette de moins que {reference}. "
+            f"{price_note} Demandez une contre-offre à puissance égale.",
+        )
+
+    return (
+        "a_arbitrer",
+        f"Rentable en {payback}, {gap:+.0f} € de valeur nette de moins que {reference}. "
+        f"{price_note}",
+    )
 
 
 def recommend(scenarios: list[Scenario], criterion: str = "npv") -> Scenario:

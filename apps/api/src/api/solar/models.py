@@ -142,6 +142,22 @@ class BatterySettingsSpec(BaseModel):
     depth_of_discharge: float = Field(default=0.90, ge=0.5, le=1.0)
 
 
+class QuoteSpec(BaseModel):
+    """A quote the user already holds: what it costs, and what it installs.
+
+    The study prices its own grid from a cost model (€/kWc, a fixed part, €/kWh of battery). A quote
+    is the opposite: the price is known, and the question is what that configuration is worth.
+    """
+
+    price_eur: float = Field(
+        ge=500.0, le=300000.0, description="Prix total du devis, TTC, pose et raccordement compris."
+    )
+    kwc: float = Field(ge=0.3, le=100.0, description="Puissance crête des panneaux du devis.")
+    battery_kwh: float = Field(
+        default=0.0, ge=0.0, le=100.0, description="Capacité de la batterie du devis ; 0 : aucune."
+    )
+
+
 class SizingSpec(BaseModel):
     kwc_min: float = Field(default=1.0, ge=0.5, le=100.0)
     kwc_max: float = Field(default=12.0, ge=1.0, le=200.0)
@@ -165,6 +181,11 @@ class StudyRequest(BaseModel):
     cost: CostSpec = Field(default_factory=CostSpec)
     sizing: SizingSpec = Field(default_factory=SizingSpec)
     battery: BatterySettingsSpec = Field(default_factory=BatterySettingsSpec)
+    quote: QuoteSpec | None = Field(
+        default=None,
+        description="Le devis que l'utilisateur a déjà : il est alors évalué tel quel, à son prix "
+        "et à sa puissance, en plus de la grille optimisée.",
+    )
     year: int | None = Field(
         default=None, ge=2005, le=2023, description="Année météo PVGIS ; `null` prend l'année par défaut."
     )
@@ -310,6 +331,30 @@ class ProductionPreview(BaseModel):
     worst_month_kwh_per_kwp: float
 
 
+class QuoteOut(BaseModel):
+    """A quote, evaluated hour by hour, and set beside the configuration the study would pick."""
+
+    price_eur: float
+    price_per_kwc_eur: float
+    market_price_per_kwc_eur: float = Field(
+        description="Le prix par kWc du modèle de coût de l'étude, pour situer le devis."
+    )
+    market_gap_pct: float = Field(description="Écart du prix par kWc au modèle : +12 = 12 % plus cher.")
+    kwc: float
+    battery_kwh: float
+    scenario: ScenarioOut
+    best: ScenarioOut = Field(description="La configuration que l'étude recommande, à comparer.")
+    capex_gap_eur: float = Field(
+        description="Prix du devis moins le coût de la configuration recommandée."
+    )
+    npv_gap_eur: float = Field(description="Valeur du devis moins celle de la configuration recommandée.")
+    payback_gap_years: float | None = Field(
+        default=None, description="Années de retour de plus que la configuration recommandée."
+    )
+    verdict: Verdict
+    verdict_note: str
+
+
 class StudyResponse(BaseModel):
     source: SourceInfo
     consumption: ConsumptionInfo
@@ -317,6 +362,9 @@ class StudyResponse(BaseModel):
     recommended: ScenarioOut
     scenarios: list[ScenarioOut]
     battery: BatteryAnalysisOut
+    quote: QuoteOut | None = Field(
+        default=None, description="Le devis évalué, quand la demande en portait un."
+    )
     tariff_comparison: list[TariffComparisonOut] = Field(
         default_factory=list, description="La même installation évaluée sur chaque option tarifaire."
     )

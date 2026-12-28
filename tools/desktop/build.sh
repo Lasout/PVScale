@@ -68,6 +68,7 @@ step() { printf '\n== %s\n' "$1"; }
 require bun "https://bun.sh"
 require uv "https://docs.astral.sh/uv/"
 require tar "your distribution's tar"
+require python3 "https://www.python.org"
 
 step "Web: the prerendered build"
 # `PVSCALE_DESKTOP=1` renders every route once, into `.output/public`; without it the build keeps
@@ -180,7 +181,8 @@ mkdir -p "$STAGE"
 tar --sort=name --owner=0 --group=0 --numeric-owner -C "$BUNDLE" -czf "$PAYLOAD" app python web
 
 BUILD_ID="$(sha256sum "$PAYLOAD" | cut -c1-12)"
-VERSION="0.1.0-$(date -u +%Y%m%d)"
+# The release the bundle carries, from the one place a version is written.
+VERSION="$(python3 -c 'import json;print(json.load(open("package.json"))["version"])')"
 
 cat >"$STAGE/build-info.ts" <<EOF
 /** Written by tools/desktop/build.sh — the identity of the runtime this binary carries. */

@@ -23,6 +23,7 @@ from api.solar.models import (
     PlaneReport,
     ProductionPreview,
     ProductionRequest,
+    QuoteOut,
     ScenarioOut,
     SourceInfo,
     StudyRequest,
@@ -351,6 +352,81 @@ def _scenario_out(scenario: simulation.Scenario, verdict: Verdict = "sans", note
     )
 
 
+def _quote(
+    spec,
+    *,
+    year: int,
+    pv_per_kwp: list[float],
+    load: list[float],
+    prices: list[float],
+    subscription: float,
+    settings: simulation.StudySettings,
+    baseline_bill: float,
+    best: simulation.Scenario,
+    recommended: ScenarioOut,
+) -> QuoteOut:
+    """The user's own quote, dispatched hour by hour at its price, and set beside the study's pick.
+
+    Nothing about the simulation changes: same weather, same load, same tariff. Only the capital cost
+    is the quote's, which is the whole point — the study's model prices a *size*, a quote prices a
+    *job*, and what a user wants to know is whether the job is worth it.
+    """
+    scenario, _ = simulation.evaluate(
+        year=year,
+        pv_kwh_per_kwp=pv_per_kwp,
+        load=load,
+        prices=prices,
+        subscription_eur=subscription,
+        kwc=spec.kwc,
+        battery_kwh=spec.battery_kwh,
+        settings=settings,
+        baseline_bill=baseline_bill,
+        capex_override=spec.price_eur,
+    )
+
+    price_per_kwc = spec.price_eur / spec.kwc if spec.kwc > 0 else 0.0
+    # The model's price for the same configuration, so the comparison is not a size difference in
+    # disguise: the fixed part and the battery are spread over the quote's own kilowatts.
+    market_per_kwc = (
+        (settings.fixed_cost_eur + spec.battery_kwh * settings.battery_capex_per_kwh) / spec.kwc
+        + settings.capex_per_kwc
+        if spec.kwc > 0
+        else 0.0
+    )
+    verdict, note = simulation.quote_verdict(
+        scenario,
+        best,
+        price_per_kwc=price_per_kwc,
+        market_per_kwc=market_per_kwc,
+        horizon_years=settings.horizon_years,
+    )
+    quote_payback = scenario.economics.payback_years
+    best_payback = best.economics.payback_years
+    gap_years = (
+        quote_payback - best_payback
+        if quote_payback is not None and best_payback is not None
+        else None
+    )
+
+    return QuoteOut(
+        price_eur=round(spec.price_eur, 0),
+        price_per_kwc_eur=round(price_per_kwc, 0),
+        market_price_per_kwc_eur=round(market_per_kwc, 0),
+        market_gap_pct=round((price_per_kwc / market_per_kwc - 1) * 100, 1)
+        if market_per_kwc > 0
+        else 0.0,
+        kwc=scenario.kwc,
+        battery_kwh=scenario.battery_kwh,
+        scenario=_scenario_out(scenario, verdict, note),
+        best=recommended,
+        capex_gap_eur=round(scenario.economics.capex_eur - best.economics.capex_eur, 0),
+        npv_gap_eur=round(scenario.economics.npv_eur - best.economics.npv_eur, 0),
+        payback_gap_years=round(gap_years, 1) if gap_years is not None else None,
+        verdict=verdict,
+        verdict_note=note,
+    )
+
+
 async def run(request: StudyRequest) -> StudyResponse:
     """The whole study: production, hourly dispatch, sizing grid, charts and verdicts."""
     source, pv_per_kwp, temperature = await _production(request.location, request.plant, request.year)
@@ -484,6 +560,21 @@ async def run(request: StudyRequest) -> StudyResponse:
         keep_series=True,
     )
 
+    quote_out: QuoteOut | None = None
+    if request.quote is not None:
+        quote_out = _quote(
+            request.quote,
+            year=year,
+            pv_per_kwp=pv_per_kwp,
+            load=profile.values,
+            prices=prices,
+            subscription=subscription,
+            settings=settings,
+            baseline_bill=baseline_bill,
+            best=chosen,
+            recommended=_scenario_out(chosen),
+        )
+
     comparison: list[TariffComparisonOut] = []
     for option_id in ("base", "hphc", "tempo"):
         try:
@@ -539,6 +630,7 @@ async def run(request: StudyRequest) -> StudyResponse:
         ),
         tariff=tariff_info,
         recommended=_scenario_out(chosen),
+        quote=quote_out,
         scenarios=[_scenario_out(scenario) for scenario in scenarios],
         battery=battery_analysis,
         tariff_comparison=comparison,

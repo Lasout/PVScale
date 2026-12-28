@@ -994,6 +994,130 @@
         "title": "ProfileOptions",
         "type": "object"
       },
+      "QuoteOut": {
+        "description": "A quote, evaluated hour by hour, and set beside the configuration the study would pick.",
+        "properties": {
+          "battery_kwh": {
+            "title": "Battery Kwh",
+            "type": "number"
+          },
+          "best": {
+            "$ref": "#/components/schemas/ScenarioOut",
+            "description": "La configuration que l'\u00e9tude recommande, \u00e0 comparer."
+          },
+          "capex_gap_eur": {
+            "description": "Prix du devis moins le co\u00fbt de la configuration recommand\u00e9e.",
+            "title": "Capex Gap Eur",
+            "type": "number"
+          },
+          "kwc": {
+            "title": "Kwc",
+            "type": "number"
+          },
+          "market_gap_pct": {
+            "description": "\u00c9cart du prix par kWc au mod\u00e8le : +12 = 12 % plus cher.",
+            "title": "Market Gap Pct",
+            "type": "number"
+          },
+          "market_price_per_kwc_eur": {
+            "description": "Le prix par kWc du mod\u00e8le de co\u00fbt de l'\u00e9tude, pour situer le devis.",
+            "title": "Market Price Per Kwc Eur",
+            "type": "number"
+          },
+          "npv_gap_eur": {
+            "description": "Valeur du devis moins celle de la configuration recommand\u00e9e.",
+            "title": "Npv Gap Eur",
+            "type": "number"
+          },
+          "payback_gap_years": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ann\u00e9es de retour de plus que la configuration recommand\u00e9e.",
+            "title": "Payback Gap Years"
+          },
+          "price_eur": {
+            "title": "Price Eur",
+            "type": "number"
+          },
+          "price_per_kwc_eur": {
+            "title": "Price Per Kwc Eur",
+            "type": "number"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/ScenarioOut"
+          },
+          "verdict": {
+            "enum": [
+              "pertinente",
+              "a_arbitrer",
+              "non_pertinente",
+              "defavorable",
+              "sans"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          },
+          "verdict_note": {
+            "title": "Verdict Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "price_eur",
+          "price_per_kwc_eur",
+          "market_price_per_kwc_eur",
+          "market_gap_pct",
+          "kwc",
+          "battery_kwh",
+          "scenario",
+          "best",
+          "capex_gap_eur",
+          "npv_gap_eur",
+          "verdict",
+          "verdict_note"
+        ],
+        "title": "QuoteOut",
+        "type": "object"
+      },
+      "QuoteSpec": {
+        "description": "A quote the user already holds: what it costs, and what it installs.\n\nThe study prices its own grid from a cost model (\u20ac/kWc, a fixed part, \u20ac/kWh of battery). A quote\nis the opposite: the price is known, and the question is what that configuration is worth.",
+        "properties": {
+          "battery_kwh": {
+            "default": 0.0,
+            "description": "Capacit\u00e9 de la batterie du devis ; 0 : aucune.",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Battery Kwh",
+            "type": "number"
+          },
+          "kwc": {
+            "description": "Puissance cr\u00eate des panneaux du devis.",
+            "maximum": 100.0,
+            "minimum": 0.3,
+            "title": "Kwc",
+            "type": "number"
+          },
+          "price_eur": {
+            "description": "Prix total du devis, TTC, pose et raccordement compris.",
+            "maximum": 300000.0,
+            "minimum": 500.0,
+            "title": "Price Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "price_eur",
+          "kwc"
+        ],
+        "title": "QuoteSpec",
+        "type": "object"
+      },
       "ScenarioOut": {
         "properties": {
           "autonomy_rate": {
@@ -1254,6 +1378,17 @@
           "plant": {
             "$ref": "#/components/schemas/PlantSpec"
           },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuoteSpec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Le devis que l'utilisateur a d\u00e9j\u00e0 : il est alors \u00e9valu\u00e9 tel quel, \u00e0 son prix et \u00e0 sa puissance, en plus de la grille optimis\u00e9e."
+          },
           "sizing": {
             "$ref": "#/components/schemas/SizingSpec"
           },
@@ -1295,6 +1430,17 @@
             },
             "title": "Monthly",
             "type": "array"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuoteOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Le devis \u00e9valu\u00e9, quand la demande en portait un."
           },
           "recommended": {
             "$ref": "#/components/schemas/ScenarioOut"

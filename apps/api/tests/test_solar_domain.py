@@ -316,3 +316,140 @@ def test_pvgis_planes_are_summed_and_reported(monkeypatch: pytest.MonkeyPatch) -
     assert [round(plane.annual_kwh_per_kwp) for plane in result.source.planes] == [8760, 26280]
     # 2 kWc on an aggregate of 2 kWh/kWc/h, clipped by nothing: 2 × 2 × 8760.
     assert result.recommended.production_kwh == pytest.approx(2 * 2.0 * 8760, rel=1e-3)
+
+
+def _quote_study(monkeypatch: pytest.MonkeyPatch, **quote: float):
+    """A study priced with the user's own quote, on a fixed 6 kWc array and no battery."""
+    import asyncio
+
+    from api.solar import pvgis, study
+    from api.solar.models import (
+        ConsumptionSpec,
+        CostSpec,
+        LocationSpec,
+        QuoteSpec,
+        SizingSpec,
+        StudyRequest,
+    )
+
+    async def fake_fetch(**kwargs: object) -> pvgis.PvgisSeries:
+        return pvgis.PvgisSeries(
+            hourly_kwh_per_kwp=[0.5 if 8 <= index % 24 <= 18 else 0.0 for index in range(8760)],
+            hourly_temperature=[10.0] * 8760,
+            year=2021,
+            tilt=30.0,
+            azimuth=0.0,
+            database="PVGIS-SARAH3",
+        )
+
+    monkeypatch.setattr(pvgis, "fetch_series", fake_fetch)
+
+    request = StudyRequest(
+        location=LocationSpec(latitude=45.76, longitude=4.84),
+        consumption=ConsumptionSpec(mode="annual", annual_kwh=4500.0),
+        cost=CostSpec(capex_per_kwc=1500.0, fixed_cost_eur=1000.0),
+        sizing=SizingSpec(kwc_min=3, kwc_max=9, kwc_step=3, battery_options=[0]),
+        quote=QuoteSpec(**quote),
+        year=YEAR,
+    )
+    return asyncio.run(study.run(request))
+
+
+def test_a_quote_is_priced_at_its_own_total(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The quote's price replaces the cost model: that is the whole point of evaluating one."""
+    result = _quote_study(monkeypatch, price_eur=15000.0, kwc=6.0, battery_kwh=0.0)
+
+    assert result.quote is not None
+    assert result.quote.scenario.economics.capex_eur == pytest.approx(15000.0)
+    assert result.quote.price_per_kwc_eur == pytest.approx(2500.0)
+    # `best` is the study's own recommendation, priced by the cost model, and the gaps are the
+    # plain differences against it — the numbers the page puts side by side.
+    assert result.quote.best.kwc == result.recommended.kwc
+    assert result.quote.best.economics.capex_eur == pytest.approx(
+        result.quote.best.kwc * 1500.0 + 1000.0
+    )
+    assert result.quote.capex_gap_eur == pytest.approx(
+        result.quote.scenario.economics.capex_eur - result.quote.best.economics.capex_eur
+    )
+    assert result.quote.npv_gap_eur == pytest.approx(
+        result.quote.scenario.economics.npv_eur - result.recommended.economics.npv_eur, abs=1.0
+    )
+    assert result.quote.market_gap_pct == pytest.approx(
+        (result.quote.price_per_kwc_eur / result.quote.market_price_per_kwc_eur - 1) * 100, abs=0.2
+    )
+    assert result.quote.verdict != "sans"
+
+
+def test_a_cheap_quote_wins_and_a_dear_one_asks_for_a_counter_offer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Same installation, two prices: the verdict has to move with the price, not the weather."""
+    cheap = _quote_study(monkeypatch, price_eur=6000.0, kwc=6.0, battery_kwh=0.0)
+    dear = _quote_study(monkeypatch, price_eur=40000.0, kwc=6.0, battery_kwh=0.0)
+
+    assert cheap.quote is not None
+    assert dear.quote is not None
+    assert cheap.quote.scenario.production_kwh == pytest.approx(dear.quote.scenario.production_kwh)
+    assert cheap.quote.scenario.economics.npv_eur > dear.quote.scenario.economics.npv_eur
+    assert cheap.quote.verdict in {"pertinente", "a_arbitrer"}
+    assert dear.quote.verdict == "defavorable"
+    assert dear.quote.price_per_kwc_eur > dear.quote.market_price_per_kwc_eur
+
+
+def test_a_quote_that_cannot_pay_for_itself_is_told_plainly() -> None:
+    """A verdict is a sentence the user reads, so it names the price and what it costs them."""
+    from api.solar import simulation
+
+    def scenario(capex: float, savings: float) -> simulation.Scenario:
+        economics = simulation.economics_of(
+            capex_eur=capex,
+            annual_savings_eur=savings,
+            annual_production_kwh=6000.0,
+            horizon_years=25,
+            discount_rate_pct=4.0,
+            price_escalation_pct=2.0,
+            degradation_pct=0.5,
+            om_pct=1.0,
+            replacement_eur=0.0,
+            battery_life_years=12,
+        )
+        return simulation.Scenario(
+            kwc=6.0,
+            battery_kwh=0.0,
+            production_kwh=6000.0,
+            consumption_kwh=4500.0,
+            self_consumed_kwh=2000.0,
+            pv_covered_kwh=2000.0,
+            injected_kwh=4000.0,
+            imported_kwh=2500.0,
+            self_consumption_rate=0.33,
+            coverage_rate=0.44,
+            autonomy_rate=0.44,
+            clipped_kwh=0.0,
+            bill_without_eur=1200.0,
+            bill_with_eur=1200.0 - savings,
+            injection_revenue_eur=0.0,
+            subscription_eur_per_year=180.0,
+            savings_eur=savings,
+            battery_discharged_kwh=0.0,
+            battery_cycles=0.0,
+            battery_grid_charge_kwh=0.0,
+            economics=economics,
+        )
+
+    best = scenario(10000.0, 900.0)
+    honest = scenario(12000.0, 900.0)
+    verdict, note = simulation.quote_verdict(
+        honest, best, price_per_kwc=2000.0, market_per_kwc=1667.0, horizon_years=25
+    )
+
+    assert verdict in {"pertinente", "a_arbitrer"}
+    assert "€/kWc" in note
+
+    ruinous = scenario(45000.0, 900.0)
+    verdict, note = simulation.quote_verdict(
+        ruinous, best, price_per_kwc=7500.0, market_per_kwc=1667.0, horizon_years=25
+    )
+
+    assert verdict == "defavorable"
+    assert "rembourse pas" in note

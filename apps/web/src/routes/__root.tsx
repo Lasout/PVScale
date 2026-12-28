@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { DEFAULT_APP_NAME } from "@/app-name";
 import { useRootTexts } from "@/root-screens";
 import { contributedRootScreens } from "@/root-screens-source";
+import { APP_VERSION, PROJECT_URL } from "@/version";
 import { WEB_APP_BACKGROUND, WEB_APP_MANIFEST_PATH } from "@/web-app-manifest";
 
 import appCss from "@/index.css?url";
@@ -23,6 +24,28 @@ export interface RouterContext {
   /** The app's display name; see `app-name.ts`. Absent only in a test's hand-built router. */
   appName?: string;
 }
+
+/**
+ * The credit every page carries, in the document shell so no route has to repeat it.
+ *
+ * The whole sentence is the link: the required words hold no repository name of their own, and the
+ * text has to stay exactly as written, so the anchor wraps it instead of adding one.
+ */
+const CreditFooter = () => (
+  <footer className="border-t border-white/5 px-4 py-4 text-center text-[11px] leading-relaxed text-slate-500">
+    <a
+      href={PROJECT_URL}
+      target="_blank"
+      rel="noreferrer"
+      className="rounded transition-colors hover:text-amber-200 focus-visible:ring-2 focus-visible:ring-amber-300/60 focus-visible:outline-none"
+    >
+      Made with {"<3"} by Lasout and AI
+    </a>
+    {/* The release, so a screenshot or a support question names the build it came from. */}
+    <span className="mx-2 text-slate-600">·</span>
+    <span className="tabular-nums">v{APP_VERSION}</span>
+  </footer>
+);
 
 /**
  * The HTML document. Layout belongs in a layout route, not here: wrap pages in a pathless
@@ -43,6 +66,7 @@ const RootDocument = ({ children }: { children: ReactNode }) => {
       </head>
       <body>
         {children}
+        <CreditFooter />
         <TanStackDevtools
           plugins={[
             {

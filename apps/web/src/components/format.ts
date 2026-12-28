@@ -74,7 +74,12 @@ export const formatKwh = (v: number, digits?: number): string => {
   return `${formatNumber(v, precision(digits, automatic))}${NBSP}kWh`;
 };
 
-/** Formats an energy amount for a chart axis: `"12,3 MWh"` above 10 000, else `"845 kWh"`. */
+/**
+ * Formats an energy amount for a chart axis: `"12,3 MWh"` above 10 000, else `"845 kWh"`.
+ *
+ * A tick below 10 that is not a whole number keeps one decimal: a day profile's axis steps by
+ * 0,5 kWh, and two ticks both labelled `1 kWh` would read as a mistake.
+ */
 export const formatKwhAxis = (v: number): string => {
   if (!Number.isFinite(v)) {
     return NONE;
@@ -87,7 +92,9 @@ export const formatKwhAxis = (v: number): string => {
     return `${formatNumber(megawattHours, digits)}${NBSP}MWh`;
   }
 
-  return `${formatNumber(v, 0)}${NBSP}kWh`;
+  const digits = Number.isInteger(v) || Math.abs(v) >= 10 ? 0 : 1;
+
+  return `${formatNumber(v, digits)}${NBSP}kWh`;
 };
 
 /** Formats an amount of money: `"1 234 €"`, `"−512 €"` when negative. */

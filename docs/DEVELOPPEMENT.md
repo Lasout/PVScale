@@ -1,0 +1,302 @@
+# Documentation technique
+
+Pour qui reprend le dépôt : ce qu'il y a dedans, où chaque décision se prend, et comment ne pas se
+tromper en le faisant tourner. Un monorepo Bun (JavaScript) et uv (Python) sous un seul graphe NX,
+une API FastAPI, un front TanStack Start, et un domaine solaire en Python qui ne dépend d'aucun des
+deux.
+
+## Architecture
+
+Six projets dans le graphe NX (`bunx nx show projects`) :
+
+| Projet | Rôle |
+| --- | --- |
+| `api` | L'API FastAPI (`apps/api`), servie sous `/api`. |
+| `web` | Le front TanStack Start (`apps/web`), servi sous `/`. |
+| `agent` | L'agent (`apps/agent`), déclaré comme module `agents`. |
+| `worker` | Les workflows (`apps/worker`), déclarés comme module `workflows`. |
+| `db` | Les migrations PostgreSQL (`packages/py/db`). |
+| `fastapi-tanstack-start` | L'intégration qui possède le client d'API généré (`packages/ts/fastapi-tanstack-start`). |
+
+Les autres paquets Python — `packages/py/cli`, `packages/py/env`, `packages/py/utils` — sont des
+membres de l'espace de travail uv (`[tool.uv.workspace]` dans `pyproject.toml`), pas des projets NX :
+ils n'ont pas de `project.json`, et s'utilisent par import ou par `bash tools/uv.sh run --all-packages
+python -m cli`. Le domaine solaire, lui, vit dans l'API : `apps/api/src/api/solar/`.
+
+**Les routes de l'API** sont déclarées dans `apps/api/src/api/routers/api/internal/`, un module par
+famille :
+
+- `tariffs.py` → `GET /api/tariffs`, le catalogue tarifaire que le formulaire lit pour dessiner ses
+  listes ;
+- `location.py` → `GET /api/location/search` et `GET /api/location/reverse` ;
+- `consumption.py` → `POST /api/consumption/analyse`, la lecture d'un export avant tout calcul ;
+- `studies.py` → `POST /api/studies` (l'étude complète) et `POST /api/studies/preview` (la production
+  pour 1 kWc, celle des curseurs) ;
+- `health.py` → les chemins `/health`, hors version et hors spécification OpenAPI.
+
+Ce paquet ne nomme aucun segment d'URL (`segment = ""` dans son `__init__.py`) : ses modules
+s'accrochent directement au préfixe de l'API, et `internal` n'apparaît pas dans les chemins. Il
+déclare aussi une règle d'accès vide, qui veut dire « servi sans appelant » : le formulaire de
+l'application appelle sa propre API, sans identité à propager. L'arbre est monté par
+`create_api_router("api.routers")` dans `api/main.py` ; un sous-arbre qui omettrait la déclaration
+d'accès échoue au démarrage.
+
+Deux serveurs, deux usages : `api.main` est l'application déployée (tracing, métriques, sondes), et
+`api.desktop` est celui de l'exécutable portable (voir « Le build de bureau »).
+
+## Le domaine solaire
+
+`apps/api/src/api/solar/` contient tout le calcul, et ne connaît ni FastAPI ni le web. Chaque module a
+une responsabilité, et une seule.
+
+**`timeseries.py` — la grille horaire.** Une étude tient sur une année civile de 8 760 heures (8 784
+les années bissextiles), exprimée en heure *standard* du site (UTC+1 en France métropolitaine), jamais
+en heure civile : le changement d'heure ferait partager deux heures ou en perdrait une. Ce module
+convertit les horodatages des deux sources — PVGIS en UTC, les exports de compteur en heure locale
+avec ou sans décalage — vers cette grille unique, et fournit les découpages par mois dont les
+graphiques ont besoin.
+
+**`consumption.py` — l'export du compteur, ramené à une année horaire.** Plutôt qu'un analyseur par
+fournisseur, le module renifle la forme du fichier : séparateur, en-tête, colonne de l'horloge,
+colonne de la valeur, unité (W, kW, Wh, kWh par pas, index cumulé), pas de temps. Les lignes sont
+ensuite rangées par clé calendaire (mois, jour, heure) puis projetées sur l'année météo de l'étude,
+ce qui garde la saisonnalité et le rythme quotidien même si l'export date d'un autre millésime. Ce
+qu'il a dû deviner part dans `warnings`, que le formulaire affiche. Il sait aussi fabriquer un profil
+type (`synthetic_profile`) ou un profil uniforme (`flat_profile`) quand il n'y a pas de fichier.
+
+**`tariffs.py` — la grille officielle, en données.** Tout est TTC et daté : `EFFECTIVE_DATE`
+(2026-08-01), `NEXT_REVISION`, et les `SOURCES` — les délibérations CRE et les jeux de données
+ODRÉ — affichées à côté de chaque prix dans l'interface. Le module expose les trois options (Base,
+Heures creuses, Tempo), les abonnements par kVA, les préréglages d'heures creuses, le prix de
+l'injection, et `hourly_prices()` qui rend un prix par heure de l'année. Le calendrier Tempo est
+simulé : les 22 jours rouges sont les jours ouvrés les plus froids de l'année météo du site, hors
+week-ends, ce qui est un scénario et non le calendrier publié par RTE — le module le dit.
+
+**`pvgis.py` — le client de la Commission européenne.** `seriescalc` renvoie une année de puissance
+horaire pour un plan donné. Deux détails dicteront vos modifications : les horodatages sont en UTC
+avec un décalage de minute lié au balayage satellite (`:0010`, jamais `:00`), et l'hôte répond une
+redirection vers une page de maintenance quand il est fermé, donc un `Content-Type` absent est une
+panne et non une année vide. Une petite antémémoire (96 entrées) évite de redemander la même série
+quand l'utilisateur bouge un réglage ; l'année par défaut est 2021, dans la plage 2005-2023 couverte
+par SARAH3 et ERA5.
+
+**`estimate.py` — le repli ciel clair.** Quand PVGIS ne répond pas, ce module calcule lui-même une
+série horaire : géométrie solaire, indice de clarté mensuel selon la latitude, ciel isotrope, et
+dérating en température. Il annonce ±15 % sur la production annuelle, et l'interface étiquette tout
+résultat qui en vient comme une « estimation locale », jamais comme PVGIS. C'est ce qui rend
+l'application utilisable hors ligne.
+
+**`simulation.py` — le dispatch, la facture, l'économie.** Une heure, dans cet ordre : le solaire
+couvre la consommation, le surplus charge la batterie, le reste part sur le réseau ; ce qui manque
+sort de la batterie, puis du réseau. La recharge réseau existe mais reste facultative, avec une règle
+simple et reproductible (l'heure la moins chère d'une journée dont l'heure la plus chère coûte au
+moins le double). Le module porte aussi l'économie — valeur nette actualisée, retour, coût du kWh,
+CO₂ évité, remplacement de la batterie en cours d'horizon —, la grille de recommandation
+(`recommend`), et les deux verdicts en une phrase, `battery_verdict` et `quote_verdict`.
+
+**`study.py` — l'ordre d'une étude.** C'est le chef d'orchestre, et son ordre compte : la production
+d'abord, parce que PVGIS décide de l'année météo ; la consommation et les prix sont ensuite projetés
+sur *cette* année, pour qu'une heure associe toujours une charge, une production et un prix. Une
+requête PVGIS par pan, en parallèle, puis pondération par les parts de puissance ; la grille de
+puissances et de batteries ; la recommandation ; l'analyse de batterie à la puissance qui couvre la
+consommation annuelle ; le devis s'il y en a un ; la comparaison des trois options tarifaires ; les
+profils mensuels et les journées types des graphiques.
+
+**`models.py` — le contrat.** Les modèles Pydantic de la requête et de la réponse. Ils ne sont pas
+décoratifs : le document OpenAPI est le contrat du front, et `gen-types` en fait les types TypeScript
+contre lesquels le formulaire et les graphiques sont écrits. Un champ renommé ici casse la
+vérification de types du front au lieu de vider un graphique.
+
+**`geo.py`** complète l'ensemble : recherche d'adresse (Base Adresse Nationale, puis Nominatim) et
+géocodage inverse, avec son propre cache et son propre délai d'attente.
+
+## Contrat d'API
+
+Le front ne code pas ses appels à la main : ils sont générés depuis l'OpenAPI de l'API.
+
+```bash
+bunx nx run fastapi-tanstack-start:gen-types         # régénère
+bunx nx run fastapi-tanstack-start:gen-types-check   # échoue si ça a dérivé
+```
+
+`gen-types` passe par `bash tools/gen-types.sh` : il écrit `apps/api/openapi.json` à partir des
+routes, puis régénère `apps/web/src/api/generated/` (types et SDK) avec `openapi-ts`. `gen-types-check`
+régénère les deux dans une copie de travail et échoue s'ils diffèrent de ce qui est sur le disque ;
+il compare l'arbre de travail, pas l'index Git, et il réécrit au passage ce qui avait dérivé. Le
+client généré se commite avec le reste : `bun run install-all` le régénère, et
+`fastapi-tanstack-start:check` — donc `bun run check` — vérifie qu'il est à jour.
+
+## Commandes
+
+```bash
+bun run install-all
+mistral dev
+bun run check
+```
+
+- **`bun run install-all`** → `bash tools/install.sh`. Vérifie le Bun épinglé dans `packageManager`,
+  le télécharge et le vérifie si besoin, puis lance `uv sync --all-packages` et `bun install`, et
+  enfin `bash tools/gen-types.sh`. À relancer après un clone et après tout changement de dépendance
+  ou de capacité.
+- **`mistral dev`** lance les modules déclarés dans `mistral.json` : le web sur le port 3001, l'API sur
+  le port 3000 (les routes sous `/api`). Sans la CLI, le même résultat s'obtient avec
+  `bunx nx run api:serve` et `bun run dev:web`.
+- **`bun run check`** → `nx run-many --target=build`, puis `nx run-many --target=check`. Concrètement :
+  le build des pages, le test de fumée des routes (`bun scripts/smoke.ts`, c'est-à-dire `web:check`),
+  la vérification de types et les tests de l'agent et du worker, et `gen-types-check` pour le client.
+  C'est la commande à passer avant de dire qu'un changement est fait.
+
+Les tests, projet par projet :
+
+```bash
+bash tools/uv.sh run --all-packages pytest apps/api/tests -q   # l'API et son domaine
+cd apps/web && bun run test                                    # les composants, en jsdom
+bunx nx run web:check                                          # le build, puis chaque route rendue
+```
+
+Le premier lance la suite Python de l'API — le domaine solaire et les routes — avec l'environnement
+de l'espace de travail uv. Le deuxième lance les tests Bun du front (`bun test --preload
+./src/test/setup.js`) : composants, curseurs de graphiques, écrans racine. Le troisième démarre le
+serveur bâti et rend chaque route sans paramètre pour attraper ce que ni jsdom ni le bundler ne
+voient : un module qui jette au chargement, un rendu serveur qui échoue.
+
+> État constaté : `bash tools/uv.sh run --all-packages pytest apps/api/tests -q` passe 70 tests et
+> laisse 3 erreurs de collecte dans `apps/api/tests/test_metrics.py` (fixture `metric_reader`
+> introuvable dans cet environnement). Côté front, `bun run test` laisse un échec préexistant, décrit
+> dans « Pièges connus ».
+
+## Mettre à jour la grille tarifaire
+
+Tout est dans `apps/api/src/api/solar/tariffs.py`, et nulle part ailleurs :
+
+- `EFFECTIVE_DATE` (et `EFFECTIVE_FROM`), la date d'entrée en vigueur affichée dans l'en-tête ;
+- `NEXT_REVISION`, qui fait passer `is_current()` à `False` et permet à l'interface de dire « grille à
+  mettre à jour » plutôt que de présenter des prix périmés comme courants ;
+- `SOURCES`, la liste des délibérations citées, affichée sur la page « Méthode & sources » ;
+- les trois `Option` (`BASE`, `HPHC`, `TEMPO`) : prix de l'énergie, abonnement par kVA, puissances
+  proposées ;
+- si besoin `INJECTION_EUR_PER_KWH`, `INJECTION_SURCHARGE_EUR_PER_YEAR`, `PRIME_AUTOCONSO_EUR_PER_KWC`
+  et `CAPEX_HINT`.
+
+Deux tests épinglent la grille et tomberont avec elle, ce qui est leur travail :
+`test_the_tariff_grid_refuses_what_does_not_exist` (un abonnement Base 12 kVA vaut 286,86 €/an, et
+Base s'arrête à 15 kVA) et
+`test_a_custom_heures_creuses_window_must_have_eight_hours`, tous deux dans
+`apps/api/tests/test_solar_domain.py`. `test_the_tariff_route_serves_the_grid_in_force`, dans
+`test_solar_routes.py`, vérifie que `GET /api/tariffs` sert exactement `tariffs.catalog()`. Mettez à
+jour la grille, puis ces valeurs, puis `CHANGELOG.md`.
+
+## Le build de bureau
+
+```bash
+bash tools/desktop/build.sh                 # dist/desktop/PVScale.exe (Windows x64)
+bash tools/desktop/build.sh --target linux  # dist/desktop/linux-x64/PVScale (vérification locale)
+bash tools/desktop/build.sh --keep          # garde l'étape de travail pour inspecter
+```
+
+Le script (`tools/desktop/build.sh`) assemble quatre choses :
+
+1. **Les pages** : `PVSCALE_DESKTOP=1 bunx nx run web:build` rend chaque route une fois dans
+   `.output/public`. Sans ce drapeau, le build continue de rendre à la demande, ce que fait
+   l'application déployée ; avec lui, une page sort du disque au lieu d'un rendu serveur. Les copies
+   précompressées (`.br`, `.gz`) sont supprimées, puisque le serveur de bureau sert les fichiers
+   simples.
+2. **Les sources de l'API** : `api/__init__.py`, `api/desktop.py`, `api/solar/` en entier, et les
+   quatre modules de routes (`tariffs`, `location`, `consumption`, `studies`) avec leurs `__init__`.
+   `health.py` reste dehors : il importe l'environnement du déploiement et le tracing. Un petit
+   `app/pvscale.py` sert de point d'entrée, pour que le paquet voisin soit trouvé sans `-m`.
+3. **Le runtime Python** : la distribution embarquable de CPython 3.12.10 (téléchargée une fois dans
+   `.cache/desktop/`), plus quatre roues installées dans `Lib/site-packages` — `fastapi`, `uvicorn`,
+   `httpx`, `pydantic` — en `--only-binary :all:`, parce qu'une cible n'a pas de compilateur. Rien de
+   l'environnement de l'espace de travail n'est copié : le paquet ne peut pas grossir d'une
+   dépendance que seul le déploiement utilise.
+4. **L'exécutable** : `bun build --compile --target=bun-windows-x64` sur `launcher.ts`.
+
+**Le fichier `python312._pth`.** La distribution embarquable est isolée : `python312._pth` est le seul
+endroit où elle cherche ses modules, et `import site` y est désactivé tant que le fichier ne le
+demande pas. Le script l'écrit donc explicitement — le zip de la bibliothèque standard, `.`,
+`Lib\site-packages`, `..\app`, puis `import site`. Sans cette dernière ligne, aucun paquet installé
+ne serait importable ; sans `..\app`, `api.desktop` serait introuvable.
+
+**Le payload.** Les trois dossiers (`app`, `python`, `web`) partent dans `payload.tar.gz`, construit
+avec `tar --sort=name --owner=0 --group=0` pour être reproductible. Son empreinte SHA-256, tronquée à
+12 caractères, devient le `BUILD_ID` — c'est-à-dire le nom du dossier de cache : deux builds du même
+arbre se décompressent au même endroit, un nouveau build se décompresse ailleurs. `build-info.ts` est
+écrit à côté du lanceur avec cet identifiant, la version lue dans `package.json`, le nom et le port.
+
+**Le lanceur** (`tools/desktop/launcher.ts`) est le programme que la personne double-clique : il
+décompresse le payload dans `%LOCALAPPDATA%\PVScale\<build>` — ou `~/.cache/PVScale/<build>` ailleurs,
+`PVSCALE_HOME` forçant le chemin — via un dossier `.unpacking` renommé à la fin, pour qu'une
+interruption ne laisse jamais un runtime à moitié rempli. Puis il lance `python app/pvscale.py --web …
+--port 8722 --open` et relaie les signaux. Le serveur ouvre le navigateur quand `/api/tariffs`
+répond, sur le premier port libre à partir de 8722.
+
+**Pourquoi `api.desktop` est séparé de `api.main`.** Le déployé est composé derrière une passerelle :
+`/api` va vers FastAPI, `/` vers le serveur web, et le bundle navigateur appelle sa propre origine
+(`VITE_API_URL` vide). Un exécutable n'a pas de passerelle : `desktop.py` fait donc son travail — il
+monte les mêmes modules de routes aux mêmes chemins, sert les pages sur la même origine, et reste
+délibérément nu (ni tracing, ni métriques, ni sondes). C'est aussi ce qui garde l'exécutable petit :
+quatre paquets suffisent.
+
+**Les types MIME explicites.** Le serveur de bureau déclare lui-même les types des extensions qu'il
+sert (`.js`, `.css`, `.webmanifest`, `.woff2`…). La raison est concrète : `mimetypes` lit le registre
+Windows, où `.js` est assez souvent enregistré comme texte brut pour qu'un script de module soit
+refusé. Le reste retombe sur la déduction habituelle. `desktop.py` répond aussi le manifeste quand
+le build n'en a pas laissé (route serveur impossible à prérendre), et refuse tout chemin qui
+remonterait hors du dossier web.
+
+**L'exécutable Windows est cross-compilé.** Il est assemblé, compilé et inspecté sous Linux, mais
+seul Windows peut le lancer. C'est la raison d'être de `--target linux` : il exerce la même archive,
+le même lanceur et le même serveur, avec le même jeu de quatre paquets, pour attraper un paquet cassé
+avant de l'envoyer à quelqu'un. Les tests de `apps/api/tests/test_desktop.py` couvrent le serveur
+lui-même (pages, actifs hachés, chemins d'API, 404, remontée de chemin, manifeste, port libre).
+
+## Versionner une release
+
+1. **La version** : `package.json` à la racine, et nulle part ailleurs. `tools/desktop/build.sh` et
+   `apps/web/vite.config.ts` la lisent tous les deux de là.
+2. **`CHANGELOG.md`** : une section `## [X.Y.Z] — AAAA-MM-JJ`, sous « Ajouté / Modifié / Corrigé »,
+   plus le lien de comparaison en bas de fichier.
+3. **Commit**, puis `git tag vX.Y.Z`.
+4. **Push du tag** — la version publiée est le tag lui-même ; `dist/desktop/PVScale.exe` est
+   reconstruit à partir de là avec `bash tools/desktop/build.sh`.
+
+Le déploiement, lui, passe par `mistral deploy` : il déploie le commit poussé, donc commitez et
+poussez d'abord.
+
+## Licence et attribution
+
+Le dépôt est sous MIT, avec une clause d'attribution pour les forks (voir `LICENSE`). Ce qu'un fork
+doit garder :
+
+- le fichier `LICENSE`, avec son texte et sa clause ;
+- une mention visible par ses utilisateurs — README, écran « à propos », page de crédits ou
+  distribution des sources — disant que le travail dérive de PVScale, avec l'origine :
+
+  ```text
+  PVScale — https://github.com/Lasout/PVScale
+  Made with <3 by Lasout and AI
+  ```
+
+La ligne de crédit que l'application affiche déjà (`apps/web/src/routes/__root.tsx`) suffit à
+remplir cette obligation. La retirer, ou présenter le travail comme original, ne le remplit pas. Les
+tarifs réglementés (CRE) et les données PVGIS gardent leurs propres termes.
+
+## Pièges connus
+
+- **Le port 8722 peut être pris.** `api.desktop` cherche alors le premier port libre dans les vingt
+  suivants (8723, 8724…) et l'affiche au démarrage : si deux copies tournent, elles n'écoutent pas au
+  même endroit. Le numéro réel est écrit dans la console (« PVScale — http://127.0.0.1:8723/ »).
+- **PVGIS en maintenance.** L'hôte public ferme pour entretien et répond une redirection au lieu
+  d'une erreur. L'API ne rend pas 503 pour autant : l'étude bascule sur `estimate.py`, `source.degraded`
+  passe à `true` et l'interface le signale. Un résultat « estimation locale » n'est pas une panne de
+  l'application, seulement une précision moindre.
+- **`bun install` seul ne suffit pas.** Il n'installe qu'un des deux espaces de travail et ne
+  régénère pas le client d'API : passez par `bun run install-all`. De même, `uv sync` sans
+  `--all-packages` laisse les membres de l'espace de travail de côté ; utilisez `tools/uv.sh`.
+- **Un test du front échoue déjà.** `bun run test` dans `apps/web` laisse un échec préexistant dans
+  `src/root-screens.test.tsx` : « a source's own screens replace the plain ones, given the words and
+  the paths ». Le reste de la suite passe ; ne le prenez pas pour la conséquence de votre changement,
+  et ne le corrigez pas au passage.
+
+Made with <3 by Lasout and AI
