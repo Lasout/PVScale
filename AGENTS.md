@@ -17,6 +17,7 @@ This is a Mistral Apps workspace: a Bun workspace and a uv workspace under one N
 ## Project rules
 
 - Every user-visible string is translated: the UI reads `apps/web/src/i18n/fr.ts` and `en.ts`, and the sentences the calculation writes come from `apps/api/src/api/solar/messages.py`, following the request's `locale`. A string written inline in a component is a bug; a third language is a column in each catalogue.
+- The artwork lives in `icons/`: the Windows `.exe`, the macOS `.app`, the AppImage, the favicon and the manifest icons all come from that kit, through `apps/web/src/assets/app-icon-*.png` and `icons/web/`. Do not add a second copy of an icon elsewhere; replace the file in `icons/` and let the builds copy it.
 - Release notes are written in English: the changelog entry for a version is what the release publishes, and English is what the repository speaks in public. Translate an entry you write, do not publish French notes.
 - One version lives in the root `package.json`. Move it with `tools/release.sh` only — never tag by hand, and never release from a dirty tree.
 - Keep the credit line `Made with <3 by Lasout and AI` in the interface, in the PDF header, in `README.md` and in `docs/DEVELOPPEMENT.md`: the LICENSE's attribution clause requires it for any redistribution or fork.

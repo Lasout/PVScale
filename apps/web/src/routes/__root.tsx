@@ -18,7 +18,7 @@ import { I18nProvider, useI18n } from "@/i18n/provider";
 import { useRootTexts } from "@/root-screens";
 import { contributedRootScreens } from "@/root-screens-source";
 import { APP_VERSION, PROJECT_URL } from "@/version";
-import { WEB_APP_BACKGROUND, WEB_APP_MANIFEST_PATH } from "@/web-app-manifest";
+import { WEB_APP_MANIFEST_PATH, WEB_APP_THEME } from "@/web-app-manifest";
 
 import appCss from "@/index.css?url";
 
@@ -154,11 +154,15 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         name: "apple-mobile-web-app-title",
         content: match.context.appName ?? DEFAULT_APP_NAME,
       },
-      { name: "theme-color", content: WEB_APP_BACKGROUND },
+      { name: "theme-color", content: WEB_APP_THEME },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
+      // The `icons/` kit's web set, copied into `public/`: an `.ico` for the tabs that still want
+      // one, the SVG for the rest, and an apple touch icon for a phone's home screen.
+      { rel: "icon", href: "/favicon.ico", sizes: "48x48" },
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       // The Mistral apps gateway answers 401 to a request without the session cookie, which a
       // manifest fetch leaves out unless asked: the app could then not be installed.
       {

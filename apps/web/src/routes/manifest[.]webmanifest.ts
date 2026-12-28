@@ -4,6 +4,8 @@ import { resolveAppName } from "@/app-name";
 // `?inline`: Vite builds each PNG into the server bundle as a `data:` URL.
 import icon192 from "@/assets/app-icon-192.png?inline";
 import icon512 from "@/assets/app-icon-512.png?inline";
+import maskable192 from "@/assets/app-icon-maskable-192.png?inline";
+import maskable512 from "@/assets/app-icon-maskable-512.png?inline";
 import { webAppManifest } from "@/web-app-manifest";
 
 /**
@@ -14,9 +16,12 @@ export const Route = createFileRoute("/manifest.webmanifest")({
   server: {
     handlers: {
       GET: () =>
-        Response.json(webAppManifest(resolveAppName(), { icon192, icon512 }), {
-          headers: { "content-type": "application/manifest+json" },
-        }),
+        Response.json(
+          webAppManifest(resolveAppName(), { icon192, icon512, maskable192, maskable512 }),
+          {
+            headers: { "content-type": "application/manifest+json" },
+          }
+        ),
     },
   },
 });

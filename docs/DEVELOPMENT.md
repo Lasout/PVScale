@@ -399,6 +399,20 @@ download must preserve the executable bit and the shape of the folder.
 `--target macos` builds for the machine's architecture (`arm64` on Apple Silicon, `x64` on Intel) and
 names the file accordingly: `PVScale-macos-arm64.zip`.
 
+**The artwork lives in `icons/`.** One kit, six folders, and every surface takes its icon from there:
+`icons/desktop/pvscale.ico` for the Windows executable and `pvscale.icns` for the macOS bundle,
+`icons/png/pvscale-512.png` for the AppImage and its desktop entry, `icons/web/` for the favicon, the
+apple touch icon and the manifest. `icons/ios/` and `icons/android/` are unused — this app is not a
+mobile build — and stay in the repository as the kit shipped it. The web side has two consumers that
+need the pixels *inside* the bundle: `apps/web/src/assets/app-icon-*.png` are the kit's `icons/web/`
+PNGs, inlined as `data:` URLs in the manifest route, and `build.sh` copies `icons/web/icon-*.png`
+into the payload's `web/icons/`.
+
+`--windows-icon` is the one thing that cannot be cross-built: Bun only writes PE resources when it
+compiles *on* Windows, so the release builds the executable on a `windows-latest` runner — that is
+what gives the `.exe` its icon in Explorer and the taskbar. A cross-build from Linux still works and
+says in one line that it kept Bun's own icon.
+
 ## Versioning a release
 
 A version is a number, a changelog paragraph, a commit and a tag; the script does all four at once,

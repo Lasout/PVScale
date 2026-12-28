@@ -12,6 +12,17 @@ _Français : le journal est publié en anglais depuis la 0.2.3 ; l'historique de
 
 ## [Unreleased]
 
+### Added
+
+- **One icon kit, used everywhere.** The `icons/` folder now carries the application's artwork, and
+  every surface takes its icon from it: `pvscale.ico` in the Windows executable's resources,
+  `pvscale.icns` in the macOS bundle, the 512 px PNG in the AppImage and its desktop entry, and
+  `icons/web/` for the favicon, the apple touch icon and the web app manifest — with the `maskable`
+  pair added and the browser chrome colour taken from the kit (`#0B1D36`).
+- **The Windows executable is built on Windows**, in the release workflow: Bun only writes PE
+  resources when it compiles on that system, so this is what puts the icon in Explorer and the
+  taskbar. A cross-build from Linux still works and says it kept Bun's own icon.
+
 ## [0.2.3] — 2026-12-28
 
 ### Added

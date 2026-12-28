@@ -406,6 +406,20 @@ téléchargement doit conserver le bit exécutable et la forme du dossier.
 `--target macos` construit pour l'architecture de la machine (`arm64` sur Apple Silicon, `x64` sur
 Intel) et nomme le fichier en conséquence : `PVScale-macos-arm64.zip`.
 
+**L'iconographie vit dans `icons/`.** Un seul jeu, six dossiers, et chaque surface y prend son icône :
+`icons/desktop/pvscale.ico` pour l'exécutable Windows, `pvscale.icns` pour le bundle macOS,
+`icons/png/pvscale-512.png` pour l'AppImage et son entrée de bureau, `icons/web/` pour le favicon,
+l'icône de téléphone et le manifeste. `icons/ios/` et `icons/android/` ne servent pas — cette
+application n'a pas de build mobile — et restent dans le dépôt tels que le jeu les a fournis. Deux
+consommateurs du web ont besoin des pixels *dans* le bundle : `apps/web/src/assets/app-icon-*.png`
+sont les PNG d'`icons/web/`, incorporés en `data:` dans la route du manifeste, et `build.sh` copie
+`icons/web/icon-*.png` dans `web/icons/` du payload.
+
+`--windows-icon` est la seule chose qui ne se cross-compile pas : Bun n'écrit de ressources PE que
+lorsqu'il compile *sous* Windows, et la release construit donc l'exécutable sur un runner
+`windows-latest` — c'est ce qui donne au `.exe` son icône dans l'Explorateur et la barre des tâches.
+Un cross-build depuis Linux fonctionne toujours et dit en une ligne qu'il a gardé l'icône de Bun.
+
 ## Versionner une release
 
 Une version est un numéro, un paragraphe de journal, un commit et un tag ; le script fait les quatre

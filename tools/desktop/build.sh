@@ -148,7 +148,14 @@ pinned_bun
 require bun "https://bun.sh"
 require uv "https://docs.astral.sh/uv/"
 require tar "your distribution's tar"
-require python3 "https://www.python.org"
+if command -v python3 >/dev/null 2>&1; then
+  PYTHON=python3
+elif command -v python >/dev/null 2>&1; then
+  PYTHON=python
+else
+  echo "'python3' is required but is not on PATH -- install it: https://www.python.org" >&2
+  exit 1
+fi
 
 # An AppImage is an AppDir plus a squashfs header: the same self-extracting binary under `usr/bin`,
 # a desktop entry and an icon beside it, and an `AppRun` the runtime calls. Downloading `appimagetool`
@@ -159,7 +166,7 @@ make_appimage() {
   local tool="$CACHE/appimagetool-x86_64.AppImage"
   local appdir="$CACHE/appimage-$NAME.AppDir"
   local image="$DIST/$NAME-x86_64.AppImage"
-  local icon=apps/web/src/assets/app-icon-512.png
+  local icon=icons/png/pvscale-512.png
 
   if [ ! -x "$tool" ]; then
     mkdir -p "$CACHE"
@@ -223,8 +230,8 @@ make_app_bundle() {
   local app="$root/$NAME.app"
   local zip="$DIST/$NAME-macos-$MACOS_ARCH.zip"
   local iconset="$CACHE/AppIcon.iconset"
-  local icon=apps/web/src/assets/app-icon-512.png
-  local size
+  local icon=icons/png/pvscale-512.png
+  local icns=icons/desktop/pvscale.icns
 
   mkdir -p "$app/Contents/Resources"
 
@@ -249,7 +256,9 @@ make_app_bundle() {
 </plist>
 PLIST
 
-  if command -v iconutil >/dev/null 2>&1 && command -v sips >/dev/null 2>&1; then
+  if [ -f "$icns" ]; then
+    cp "$icns" "$app/Contents/Resources/AppIcon.icns"
+  elif command -v iconutil >/dev/null 2>&1 && command -v sips >/dev/null 2>&1; then
     rm -rf "$iconset"
     mkdir -p "$iconset"
     for size in 16 32 128 256 512; do
@@ -294,10 +303,11 @@ mkdir -p "$BUNDLE/web"
 cp -R apps/web/.output/public/. "$BUNDLE/web/"
 
 # The manifest the desktop server answers points at these two icons, which the web build only inlines
-# into its own manifest route.
+# into its own manifest route. Their artwork comes from the repository's `icons/` kit, the same files
+# the favicon and the executable icons are cut from.
 mkdir -p "$BUNDLE/web/icons"
-cp apps/web/src/assets/app-icon-192.png "$BUNDLE/web/icons/app-icon-192.png"
-cp apps/web/src/assets/app-icon-512.png "$BUNDLE/web/icons/app-icon-512.png"
+cp icons/web/icon-192.png "$BUNDLE/web/icons/app-icon-192.png"
+cp icons/web/icon-512.png "$BUNDLE/web/icons/app-icon-512.png"
 
 # The pre-compressed copies nitro writes for the deployed server: this one serves the plain files.
 find "$BUNDLE/web" \( -name '*.br' -o -name '*.gz' \) -delete
@@ -397,7 +407,7 @@ mkdir -p "$STAGE"
 # `--owner=0`, `--numeric-owner`) have no equivalent in the bsdtar macOS ships, and both platforms
 # must produce the same archive. Names are sorted, ownership zeroed, timestamps dropped and gzip's
 # own mtime cleared; file modes are kept, since the runtime's binaries have to stay executable.
-python3 - "$BUNDLE" "$PAYLOAD" <<'PAYLOAD_TAR'
+"$PYTHON" - "$BUNDLE" "$PAYLOAD" <<'PAYLOAD_TAR'
 import gzip
 import os
 import sys
@@ -425,7 +435,7 @@ PAYLOAD_TAR
 
 BUILD_ID="$(sha256sum "$PAYLOAD" | cut -c1-12)"
 # The release the bundle carries, from the one place a version is written.
-VERSION="$(python3 -c 'import json;print(json.load(open("package.json"))["version"])')"
+VERSION="$("$PYTHON" -c 'import json;print(json.load(open("package.json"))["version"])')"
 
 cat >"$STAGE/build-info.ts" <<EOF
 /** Written by tools/desktop/build.sh — the identity of the runtime this binary carries. */
@@ -456,7 +466,25 @@ case "$TARGET" in
 esac
 mkdir -p "$(dirname "$OUT")"
 
-bun build --compile --minify --target="$BUN_TARGET" "$STAGE/launcher.ts" --outfile "$OUT" >/dev/null
+# `--windows-icon` writes the icon into the PE resources, which Bun only does when it compiles *on*
+# Windows: a cross-build from Linux keeps Bun's own icon, and the script says so rather than fail.
+WINDOWS_ICON=()
+case "$HOST_OS" in
+  MINGW* | MSYS* | CYGWIN*)
+    if [ "$TARGET" = windows ] && [ -f icons/desktop/pvscale.ico ]; then
+      WINDOWS_ICON=(--windows-icon icons/desktop/pvscale.ico)
+    fi
+    ;;
+  *)
+    if [ "$TARGET" = windows ] && [ -f icons/desktop/pvscale.ico ]; then
+      echo "Note: this .exe keeps Bun's default icon; only a build running on Windows can embed" \
+        "icons/desktop/pvscale.ico. The release builds it there." >&2
+    fi
+    ;;
+esac
+
+bun build --compile --minify --target="$BUN_TARGET" ${WINDOWS_ICON[@]+"${WINDOWS_ICON[@]}"} \
+  "$STAGE/launcher.ts" --outfile "$OUT" >/dev/null
 
 PAYLOAD_SIZE="$(du -h "$PAYLOAD" | cut -f1)"
 PAYLOAD_ENTRIES="$(tar -tzf "$PAYLOAD" | wc -l)"

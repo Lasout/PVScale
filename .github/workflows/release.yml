@@ -32,8 +32,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # On Windows, and not cross-compiled from Linux: `bun build --windows-icon` only writes PE
+          # resources when Bun runs on Windows, and the icon is the one thing this build would lose.
           - name: Windows x64
-            os: ubuntu-latest
+            os: windows-latest
             target: windows
             file: dist/desktop/PVScale.exe
             asset: PVScale.exe
