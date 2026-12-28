@@ -9,6 +9,8 @@ de ce tag avec `bash tools/desktop/build.sh`.
 
 ## [Unreleased]
 
+## [0.2.2] — 2026-12-28
+
 ### Ajouté
 
 - **Lancement sans la CLI `mistral`.** `bun run dev` (ou `bash tools/dev.sh`) démarre l'API et le
@@ -92,7 +94,8 @@ utilisable en ligne comme en fichier exécutable portable.
 - Les tarifs sont ceux d'une grille datée ; une nouvelle délibération de la CRE demande une mise à
   jour du dépôt (`apps/api/src/api/solar/tariffs.py`).
 
-[Unreleased]: https://github.com/Lasout/PVScale/compare/v0.2.1...master
+[Unreleased]: https://github.com/Lasout/PVScale/compare/v0.2.2...master
+[0.2.2]: https://github.com/Lasout/PVScale/releases/tag/v0.2.2
 [0.2.1]: https://github.com/Lasout/PVScale/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Lasout/PVScale/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Lasout/PVScale/releases/tag/v0.1.0
