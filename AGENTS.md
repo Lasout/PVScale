@@ -30,7 +30,7 @@ This is a Mistral Apps workspace: a Bun workspace and a uv workspace under one N
 - `README.md` / `README.fr.md`: what the app does, how to run it, releases, sources and limits.
 - `docs/USER-GUIDE.md` / `docs/GUIDE-UTILISATEUR.md`: the user guide, screen by screen, with the screenshots in `docs/img/`.
 - `docs/DEVELOPMENT.md` / `docs/DEVELOPPEMENT.md`: architecture, solar domain, API contract, commands, tariff grid, languages, PDF export, desktop build, releases, known traps.
-- `apps/web/src/i18n/README.md`: contributing a language. `CLAUDE.md`: the same rules as this file, for Claude Code.
+- `apps/web/src/i18n/README.md` / `README.en.md`: contributing a language. `CLAUDE.md`: the same rules as this file, for Claude Code.
 
 ## Capabilities
 

@@ -76,7 +76,7 @@ without `--all-packages` leaves the workspace members out. Keep the `packageMana
   edition: `docs/GUIDE-UTILISATEUR.md`).
 - `docs/DEVELOPMENT.md` — architecture, solar domain, API contract, commands, release, PDF export,
   languages, and how to keep the documentation current.
-- `apps/web/src/i18n/README.md` — adding a language.
+- `apps/web/src/i18n/README.en.md` / `README.md` — adding a language (English, French).
 - `CHANGELOG.md`, `LICENSE`.
 - If the `docstral` MCP server is available, search it before using an unfamiliar Mistral package or
   `mistral` CLI command.

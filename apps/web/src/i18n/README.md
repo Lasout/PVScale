@@ -1,5 +1,7 @@
 # i18n — les langues de l'interface
 
+_Français : cette page · [English](README.en.md)_
+
 L'application parle français et anglais, français par défaut. Aucun composant ne lit de cookie et
 aucune chaîne visible ne vit dans un `.tsx` : tout passe par ce module.
 
@@ -76,9 +78,17 @@ curl -s -H 'Cookie: PVSCALE_LOCALE=en' http://localhost:3000/ | grep -o 'Size yo
 
 Le calcul Python rédige lui-même quelques phrases : verdicts de batterie et de devis, notes de repli
 PVGIS, avertissements de lecture d'un fichier de consommation. Le formulaire envoie `locale` dans
-`ConsumptionAnalyseRequest`, `ProductionRequest` et `StudyRequest` pour que ces phrases arrivent dans
-la langue de la page ; tant que l'API ne les traduit pas toutes, elles restent en français.
+`ConsumptionAnalyseRequest`, `ProductionRequest` et `StudyRequest`, et le domaine demande la clé
+correspondante à `apps/api/src/api/solar/messages.py` dans cette langue. Deux choses restent en
+français :
+
+- les deux avertissements de série PVGIS (`pvgis.py` : heures vides dans la série, année demandée non
+  couverte — composés sur place, sans passer par `messages.py`) ;
+- les messages d'un fichier de consommation illisible (levés par `ConsumptionError`, rendus tels quels
+  par l'API), qui s'adressent à la personne qui corrige le fichier, pas à celle qui lit la page.
 
 Deux libellés restent en français sur la page anglaise, et c'est voulu : le nom du site par défaut
 (`Lyon, Rhône`) et l'exemple d'adresse (`12 rue de la République, Lyon`), qui décrivent une base
 d'adresses française.
+
+Made with <3 by Lasout and AI

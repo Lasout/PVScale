@@ -119,8 +119,8 @@ build, which itself only runs on Windows.
 - [Technical documentation](docs/DEVELOPMENT.md) — architecture, solar domain, API contract, commands,
   desktop build, releases. _Aussi en [français](docs/DEVELOPPEMENT.md)._
 - [Changelog](CHANGELOG.md) — what changed, version by version. (In French.)
-- [Contributing a language](apps/web/src/i18n/README.md) — one dictionary per language, and nothing
-  else to touch.
+- [Contributing a language](apps/web/src/i18n/README.en.md) — one dictionary per language, and
+  nothing else to touch. _Aussi en [français](apps/web/src/i18n/README.md)._
 - [AGENTS.md](AGENTS.md) — the house rules, for an agent or a human taking over the repository:
   commands, invariants, traps. `CLAUDE.md` is the same for Claude Code.
 
