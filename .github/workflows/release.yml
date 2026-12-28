@@ -1,9 +1,11 @@
-# Publishes a release from a tag: the portable executable, built here, attached to the GitHub release.
+# Publishes a release from a tag: the three portable builds, each made on a runner of its own system,
+# attached to the GitHub release.
 #
 # `bash tools/release.sh X.Y.Z --push` prepares the commit, the changelog entry and the tag, then
-# pushes both; this workflow takes over from the tag. Keeping the build on a runner means the
+# pushes both; this workflow takes over from the tag. Keeping the build on a runner means each
 # executable is produced from a clean checkout of the tagged commit rather than from a machine that
-# happens to have a populated cache.
+# happens to have a populated cache — and, for Linux and macOS, from a machine of that system, since
+# those two pack their own CPython (`tools/desktop/build.sh`).
 name: Release
 
 on:
@@ -21,10 +23,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  windows-executable:
-    name: Portable executable
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      # One platform failing is a fact about that platform: the others' artifacts stay uploadable.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: ubuntu-latest
+            target: windows
+            file: dist/desktop/PVScale.exe
+            asset: PVScale.exe
+          - name: Linux x86_64 (AppImage)
+            os: ubuntu-latest
+            target: linux
+            file: dist/desktop/PVScale-x86_64.AppImage
+            asset: PVScale-x86_64.AppImage
+          - name: macOS arm64 (.app)
+            os: macos-latest
+            target: macos
+            file: dist/desktop/PVScale-macos-arm64.zip
+            asset: PVScale-macos-arm64.zip
     steps:
       - uses: actions/checkout@v4
 
@@ -38,11 +60,10 @@ jobs:
 
       - uses: astral-sh/setup-uv@v5
 
-      # The desktop build needs the workspace's TypeScript dependencies for `nx run web:build`. The
-      # Python workspace is installed too, and not for the build: `bun run check` below runs targets
-      # that invoke `uv run --no-sync` (`ty`, `pytest`, the regenerated client), which need a `.venv`
-      # to exist already — without this step they fail with "Failed to spawn". `--frozen-lockfile`
-      # and `--frozen` keep the runner on the versions the tag pinned.
+      # The TypeScript half builds the pages; the Python half is installed because `bun run check`
+      # runs targets that invoke `uv run --no-sync` (`ty`, `pytest`, the regenerated client), which
+      # need a `.venv` to exist already. `--frozen-lockfile` and `--frozen` keep the runner on the
+      # versions the tag pinned.
       - name: Install workspace dependencies
         run: |
           bun install --frozen-lockfile
@@ -51,11 +72,41 @@ jobs:
       - name: Check the tagged commit
         run: bun run check
 
-      - name: Build the portable executable
-        run: bash tools/desktop/build.sh --target windows
+      - name: Build the portable ${{ matrix.target }} bundle
+        run: bash tools/desktop/build.sh --target ${{ matrix.target }}
 
+      # `sha256sum` is GNU; macOS ships `shasum` instead.
       - name: Checksum
-        run: sha256sum dist/desktop/PVScale.exe > dist/desktop/PVScale.exe.sha256
+        run: |
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "${{ matrix.file }}" > "${{ matrix.file }}.sha256"
+          else
+            shasum -a 256 "${{ matrix.file }}" > "${{ matrix.file }}.sha256"
+          fi
+
+      - name: Keep the build as a run artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: |
+            ${{ matrix.file }}
+            ${{ matrix.file }}.sha256
+          retention-days: 14
+
+  publish:
+    name: Publish the release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # Every platform's files land side by side, which is what `gh release create` uploads.
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
 
       - name: Extract the changelog entry
         run: |
@@ -75,29 +126,27 @@ jobs:
               print(f"See CHANGELOG.md for the {sys.argv[1]} entry.")
           else:
               print(match.group(1).strip())
-              print()
-              print("**Windows x64, portable.** One file, nothing to install: it carries its own Python runtime,")
-              print("the API and the pages. First run unpacks into `%LOCALAPPDATA%\\PVScale\\<build>` and opens")
-              print("the browser. Unsigned, so Windows SmartScreen asks for a confirmation once.")
+          print()
+          print("**Trois builds portables, un fichier chacun, rien à installer.** L'exécutable embarque")
+          print("son runtime Python et les pages déjà rendues ; au premier lancement il se décompresse")
+          print("dans le dossier de cache de l'utilisateur, démarre le serveur sur `127.0.0.1:8722` et")
+          print("ouvre le navigateur. Chaque fichier est publié avec son empreinte SHA-256.")
+          print()
+          print("- `PVScale.exe` — Windows x64.")
+          print("- `PVScale-x86_64.AppImage` — Linux x86_64. `chmod +x` puis double-clic ; sur une machine")
+          print("  sans FUSE, `./PVScale-x86_64.AppImage --appimage-extract-and-run`.")
+          print("- `PVScale-macos-arm64.zip` — macOS Apple Silicon : y décompresser `PVScale.app`. La")
+          print("  signature est ad-hoc et non notariée, donc Gatekeeper demande un clic droit → Ouvrir la")
+          print("  première fois, ou `xattr -dr com.apple.quarantine PVScale.app`.")
           print()
           print("Made with <3 by Lasout and AI")
           PY
 
       - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${{ github.ref_name }}" \
             --title "PVScale ${{ github.ref_name }}" \
             --notes-file release-notes.md \
-            dist/desktop/PVScale.exe dist/desktop/PVScale.exe.sha256
-
-      - name: Keep the executable as a run artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: PVScale-${{ github.ref_name }}
-          path: |
-            dist/desktop/PVScale.exe
-            dist/desktop/PVScale.exe.sha256
-          retention-days: 14
+            release-assets/*
