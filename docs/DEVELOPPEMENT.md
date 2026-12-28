@@ -44,6 +44,13 @@ d'accès échoue au démarrage.
 Deux serveurs, deux usages : `api.main` est l'application déployée (tracing, métriques, sondes), et
 `api.desktop` est celui de l'exécutable portable (voir « Le build de bureau »).
 
+**Ce qui vit hors du graphe NX.** `tools/` porte les scripts qui ne sont pas des projets : `uv.sh` (le
+seul chemin autorisé vers `uv`, avec les index configurés), `install.sh`, `gen-types.sh`, `db.sh`,
+`release.sh` (voir « Versionner une release ») et `desktop/` (le lanceur et le build de l'exécutable).
+`.github/workflows/release.yml` publie une version depuis un tag. `apps/web/src/i18n/` et
+`apps/web/src/components/print-header.tsx` sont les deux modules transverses du front, décrits plus
+bas.
+
 ## Le domaine solaire
 
 `apps/api/src/api/solar/` contient tout le calcul, et ne connaît ni FastAPI ni le web. Chaque module a
@@ -93,6 +100,14 @@ simple et reproductible (l'heure la moins chère d'une journée dont l'heure la 
 moins le double). Le module porte aussi l'économie — valeur nette actualisée, retour, coût du kWh,
 CO₂ évité, remplacement de la batterie en cours d'horizon —, la grille de recommandation
 (`recommend`), et les deux verdicts en une phrase, `battery_verdict` et `quote_verdict`.
+
+**`messages.py` — les phrases que le calcul rédige.** Verdicts, notes de source, avertissements de
+lecture : le domaine ne compose plus une phrase française à la volée, il demande une clé. Le catalogue
+est un dictionnaire `message -> langue -> gabarit` (aujourd'hui `fr` et `en`, testés pour avoir
+exactement les mêmes clés), et `num()` y range aussi les nombres à la mode de la langue. Un échec de
+PVGIS porte un `code` à côté de sa phrase d'opérateur, pour que la phrase du lecteur ne soit jamais
+retrouvée par comparaison de texte. Une clé sans traduction retombe sur le français : une traduction
+manquante dégrade une phrase, jamais une étude.
 
 **`study.py` — l'ordre d'une étude.** C'est le chef d'orchestre, et son ordre compte : la production
 d'abord, parce que PVGIS décide de l'année météo ; la consommation et les prix sont ensuite projetés
@@ -160,10 +175,11 @@ de l'espace de travail uv. Le deuxième lance les tests Bun du front (`bun test 
 serveur bâti et rend chaque route sans paramètre pour attraper ce que ni jsdom ni le bundler ne
 voient : un module qui jette au chargement, un rendu serveur qui échoue.
 
-> État constaté : `bash tools/uv.sh run --all-packages pytest apps/api/tests -q` passe 70 tests et
+> État constaté : `bash tools/uv.sh run --all-packages pytest apps/api/tests -q` passe **74 tests** et
 > laisse 3 erreurs de collecte dans `apps/api/tests/test_metrics.py` (fixture `metric_reader`
-> introuvable dans cet environnement). Côté front, `bun run test` laisse un échec préexistant, décrit
-> dans « Pièges connus ».
+> introuvable dans cet environnement ; `--ignore=apps/api/tests/test_metrics.py` les écarte et donne
+> alors 68 tests au vert). Côté front, `bun run test` passe **59 tests** et laisse un échec
+> préexistant, décrit dans « Pièges connus ».
 
 ## Mettre à jour la grille tarifaire
 
@@ -185,6 +201,69 @@ Base s'arrête à 15 kVA) et
 `apps/api/tests/test_solar_domain.py`. `test_the_tariff_route_serves_the_grid_in_force`, dans
 `test_solar_routes.py`, vérifie que `GET /api/tariffs` sert exactement `tariffs.catalog()`. Mettez à
 jour la grille, puis ces valeurs, puis `CHANGELOG.md`.
+
+## Langues
+
+L'interface parle français et anglais. Le français est la langue par défaut ; l'anglais est une
+traduction complète, pas un repli.
+
+**Où vivent les mots.** `apps/web/src/i18n/` :
+
+| Fichier | Rôle |
+| --- | --- |
+| `locale.ts` | `LOCALES`, `DEFAULT_LOCALE` (`fr`), `resolveLocale()`, le nom et la valeur du cookie. N'importe rien. |
+| `fr.ts` | Le dictionnaire français ; son type (`Messages`) est la forme que toute autre langue doit avoir. |
+| `en.ts` | Le dictionnaire anglais, `satisfies Messages` : une clé manquante ou en trop casse `tsc`. |
+| `index.ts` | `t(locale, clé, params)`, `formatters(locale)` (nombres, euros, kWh, pourcentages, années, mois, heures, dates), `createI18n()`. |
+| `provider.tsx` | `I18nProvider` et `useI18n()` ; le contexte par défaut est le français, pour un rendu hors application. |
+| `request-locale.ts` | La résolution serveur/navigateur, et l'écriture du cookie quand le lecteur n'en a pas. |
+| `i18n.test.ts` | Parité des clés, résolution, et la forme française figée au caractère près. |
+| `README.md` | Comment ajouter une langue, pour un contributeur. |
+
+**Comment la langue est choisie.** `routes/__root.tsx` appelle `resolveRequestLocale()` dans son
+`beforeLoad` : sur le serveur, cookie `PVSCALE_LOCALE` puis en-tête `Accept-Language` ; dans le
+navigateur, le même cookie puis `navigator.languages`. La réponse voyage dans le contexte du routeur
+(champ `locale`), donc le serveur et la première image du navigateur s'accordent. Le sélecteur
+`components/locale-switch.tsx` écrit le cookie et appelle `router.invalidate()` : pas de rechargement,
+le formulaire reste rempli. `<html lang>` suit.
+
+**Les phrases du serveur.** Le domaine ne compose pas de français à la volée : il demande une clé à
+`apps/api/src/api/solar/messages.py`, avec la langue de la requête (`StudyRequest.locale`,
+`ProductionRequest.locale`, `ConsumptionAnalyseRequest.locale`). Un échec de PVGIS porte un `code`
+(`maintenance`, `unreachable`, `throttled`, …) et le catalogue le traduit ; un code inconnu retombe
+sur la phrase d'origine. Les messages d'erreur d'un fichier illisible restent en français : ils
+s'adressent à la personne qui corrige le fichier.
+
+**Ajouter une troisième langue.** Copier `fr.ts`, traduire, ajouter la langue à `LOCALES` dans
+`locale.ts`, lui donner ses formatrices dans `formatters()`, ajouter sa colonne dans
+`messages.py` pour les phrases du serveur, et lancer `bunx tsc --noEmit -p apps/web/tsconfig.json`,
+`bun run test` et `bash tools/uv.sh run --all-packages pytest apps/api/tests -q`. `i18n/README.md`
+détaille la même chose côté interface.
+
+**Le piège du paquet portable.** Ses pages sont pré-rendues au build, donc en français, sans lecteur
+devant elles. Une négociation unique côté navigateur (`NegotiateLocale` dans `__root.tsx`) aligne la
+langue sur celle du navigateur quand aucun cookie n'existe ; un choix explicite n'est jamais écrasé.
+Conséquence assumée : la première image est en français, puis bascule.
+
+## Export PDF
+
+Il n'y a pas de bibliothèque PDF, et c'est volontaire : l'application imprime. `Exporter en PDF`,
+dans les résultats, appelle `window.print()` ; le composeur du navigateur produit le fichier. Cela
+fonctionne à l'identique depuis un déploiement et depuis l'exécutable portable, sans rien embarquer.
+
+- `apps/web/src/index.css` porte la feuille `@media print` : fond blanc, textes slate, accents à
+  contraste lisible, encadrés sans ombre, `@page { size: A4; margin: 14mm 12mm }`.
+- `.pv-card` (posée par `Card`) et les `svg` ne se coupent pas entre deux pages ; les titres restent
+  avec leur contenu (`break-after: avoid`).
+- `.no-print` retire du papier ce qui n'est pas l'étude : en-tête, héros, formulaire, colonne latérale,
+  sélecteur de langue, devtools, infobulles des graphiques ; `.print-only` ajoute ce qui n'existe que
+  sur papier (`components/print-header.tsx` : nom, version, site, date de l'étude, ligne de crédit).
+- Une étude complète tient en 8 pages A4 ; la première porte à elle seule la recommandation, ce qui
+  est la page qu'on garde.
+
+Pour vérifier une modification du rendu papier : construire (`PVSCALE_DESKTOP=1 bunx nx run
+web:build`), servir (`python -m api.desktop --web apps/web/.output/public`), puis imprimer avec un
+navigateur piloté et compter les pages du fichier obtenu.
 
 ## Le build de bureau
 
@@ -298,7 +377,30 @@ doit garder :
 
   ```text
   PVScale — https://github.com/Lasout/PVScale
-  Made with <3 by Lasout and AI
+  ## Tenir cette documentation à jour
+
+Trois documents, et chacun vérifie des choses différentes :
+
+| Fichier | À revoir quand… |
+| --- | --- |
+| `README.md` | une fonctionnalité apparaît ou disparaît ; la taille de l'exécutable change ; une commande est renommée. |
+| `docs/GUIDE-UTILISATEUR.md` | l'écran change (libellé, section du formulaire, carte de résultat, bouton) : les captures sont refaites avec le paquet de bureau. |
+| `docs/DEVELOPPEMENT.md` | un module apparaît dans `apps/api/src/api/solar/`, une commande change, les nombres de tests ou de pages bougent. |
+
+Les règles qui lient les trois, elles, vivent dans `AGENTS.md` (et son pendant `CLAUDE.md`) : lecture
+obligatoire avant de toucher au dépôt, par un agent comme par un humain.
+
+Les chiffres qui vieillissent le plus vite, et qu'il faut recompter plutôt que recopier :
+`bash tools/uv.sh run --all-packages pytest apps/api/tests -q` (tests Python), `cd apps/web && bun run
+test` (tests du front), et le nombre de pages d'un export PDF. Un état daté se présente comme un état
+constaté, jamais comme une règle.
+
+Les captures de `docs/img/` se refont depuis le paquet de bureau : `PVSCALE_DESKTOP=1 bunx nx run
+web:build`, puis `bash tools/uv.sh run --all-packages python -m api.desktop --web
+apps/web/.output/public`, puis un navigateur piloté qui remplit le formulaire, lance une étude et
+photographie chaque carte.
+
+Made with <3 by Lasout and AI
   ```
 
 La ligne de crédit que l'application affiche déjà (`apps/web/src/routes/__root.tsx`) suffit à
@@ -317,9 +419,40 @@ tarifs réglementés (CRE) et les données PVGIS gardent leurs propres termes.
 - **`bun install` seul ne suffit pas.** Il n'installe qu'un des deux espaces de travail et ne
   régénère pas le client d'API : passez par `bun run install-all`. De même, `uv sync` sans
   `--all-packages` laisse les membres de l'espace de travail de côté ; utilisez `tools/uv.sh`.
+- **La première image du paquet portable est en français.** Ses pages sont pré-rendues sans lecteur ;
+  une négociation côté navigateur bascule ensuite sur la langue du navigateur. C'est un choix, pas un
+  bug : une page pré-rendue ne peut pas connaître celui qui la reçoit.
+- **`tools/release.sh` refuse un arbre sale, et il a raison.** Le tag doit pointer sur un commit qui
+  contient exactement ce qui est publié ; commitez avant, ou lancez `--dry-run` pour voir le plan.
+- **L'exécutable Windows n'est jamais exécuté ici.** Il est cross-compilé et inspecté ; `--target
+  linux` construit le même paquet pour la vérification de bout en bout. Ne dites pas qu'un
+  changement du lanceur est vérifié s'il n'a été vérifié que sur Linux.
 - **Un test du front échoue déjà.** `bun run test` dans `apps/web` laisse un échec préexistant dans
   `src/root-screens.test.tsx` : « a source's own screens replace the plain ones, given the words and
   the paths ». Le reste de la suite passe ; ne le prenez pas pour la conséquence de votre changement,
   et ne le corrigez pas au passage.
+
+## Tenir cette documentation à jour
+
+Trois documents, et chacun vérifie des choses différentes :
+
+| Fichier | À revoir quand… |
+| --- | --- |
+| `README.md` | une fonctionnalité apparaît ou disparaît ; la taille de l'exécutable change ; une commande est renommée. |
+| `docs/GUIDE-UTILISATEUR.md` | l'écran change (libellé, section du formulaire, carte de résultat, bouton) : les captures sont refaites avec le paquet de bureau. |
+| `docs/DEVELOPPEMENT.md` | un module apparaît dans `apps/api/src/api/solar/`, une commande change, les nombres de tests ou de pages bougent. |
+
+Les règles qui lient les trois, elles, vivent dans `AGENTS.md` (et son pendant `CLAUDE.md`) : lecture
+obligatoire avant de toucher au dépôt, par un agent comme par un humain.
+
+Les chiffres qui vieillissent le plus vite, et qu'il faut recompter plutôt que recopier :
+`bash tools/uv.sh run --all-packages pytest apps/api/tests -q` (tests Python), `cd apps/web && bun run
+test` (tests du front), et le nombre de pages d'un export PDF. Un état daté se présente comme un état
+constaté, jamais comme une règle.
+
+Les captures de `docs/img/` se refont depuis le paquet de bureau : `PVSCALE_DESKTOP=1 bunx nx run
+web:build`, puis `bash tools/uv.sh run --all-packages python -m api.desktop --web
+apps/web/.output/public`, puis un navigateur piloté qui remplit le formulaire, lance une étude et
+photographie chaque carte.
 
 Made with <3 by Lasout and AI

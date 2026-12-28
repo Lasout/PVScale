@@ -96,13 +96,15 @@ que sous Windows.
 - [Journal des versions](CHANGELOG.md) — ce qui a changé, version par version.
 - [Contribuer une langue](apps/web/src/i18n/README.md) — un dictionnaire par langue, et rien d'autre à
   toucher.
+- [AGENTS.md](AGENTS.md) — les règles de la maison, pour un agent ou un humain qui reprend le dépôt :
+  commandes, invariants, pièges. `CLAUDE.md` en est le pendant pour Claude Code.
 
 ## Releases
 
 Une version est un numéro, un paragraphe de journal, un commit et un tag :
 
 ```bash
-bash tools/release.sh 0.2.0 --push
+bash tools/release.sh 0.2.1 --push
 ```
 
 Le script ferme la section « Unreleased » du journal, incrémente la version du `package.json`

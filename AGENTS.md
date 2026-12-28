@@ -10,7 +10,25 @@ This is a Mistral Apps workspace: a Bun workspace and a uv workspace under one N
 - `bash tools/uv.sh add --package <member> <dependency>`: add a Python dependency. `bun run lock` refreshes `uv.lock`.
 - `mistral deploy`: deploy the pushed commit, so commit and push first. `mistral apps modules` lists the modules it deploys.
 - `mistral apps logs <module>`: read a deployed module's logs, `--build` for its latest build. Leave the module out to read the gateway.
+- `bash tools/release.sh X.Y.Z --dry-run`, then `--push`: cut a release — close the CHANGELOG section, move the version in the root `package.json`, commit, tag, push. The tag triggers `.github/workflows/release.yml`, which rebuilds the desktop app and publishes the GitHub release.
 - `bash tools/desktop/build.sh`: build the portable desktop app, one executable that carries a Python runtime, the API and the prerendered pages. `dist/desktop/PVScale.exe` is the Windows build, cross-compiled here; `--target linux` builds the same bundle for this machine, which is how it is checked end to end.
+
+## Project rules
+
+- Every user-visible string is translated: the UI reads `apps/web/src/i18n/fr.ts` and `en.ts`, and the sentences the calculation writes come from `apps/api/src/api/solar/messages.py`, following the request's `locale`. A string written inline in a component is a bug; a third language is a column in each catalogue.
+- One version lives in the root `package.json`. Move it with `tools/release.sh` only — never tag by hand, and never release from a dirty tree.
+- Keep the credit line `Made with <3 by Lasout and AI` in the interface, in the PDF header, in `README.md` and in `docs/DEVELOPPEMENT.md`: the LICENSE's attribution clause requires it for any redistribution or fork.
+- `apps/api/src/api/solar/` is the domain and imports no framework: no FastAPI, no web types, so it stays directly testable and reusable. `apps/api/src/api/routers/` owns the HTTP shapes.
+- After changing an API model or route, regenerate the client with `bunx nx run fastapi-tanstack-start:gen-types` and `bunx nx run fastapi-tanstack-start:gen-types-check` to confirm it is current.
+- Numbers in the documentation are measured, not remembered: recount tests and PDF pages before quoting them, and present a dated observation as an observation.
+- A change to what the app does updates `README.md`, and a change to what a user sees also updates `docs/GUIDE-UTILISATEUR.md` and its screenshots. `docs/DEVELOPPEMENT.md` ends with a table of what to re-check.
+
+## Where the docs are
+
+- `README.md`: what the app does, how to run it, releases, sources and limits.
+- `docs/GUIDE-UTILISATEUR.md`: the user guide, screen by screen, with the screenshots in `docs/img/`.
+- `docs/DEVELOPPEMENT.md`: architecture, solar domain, API contract, commands, tariff grid, languages, PDF export, desktop build, releases, known traps.
+- `apps/web/src/i18n/README.md`: contributing a language. `CLAUDE.md`: the same rules as this file, for Claude Code.
 
 ## Capabilities
 
@@ -28,3 +46,13 @@ If the `docstral` MCP server is available, use it: it is highly recommended. It 
 - `install-all` runs the bun version that `packageManager` in `package.json` pins, and downloads it when another one is on PATH. Keep that pin, and do not install another bun.
 - Install with `install-all` and `tools/uv.sh`, not a bare `bun install` or `uv sync`: the wrapper sets up the package indexes, and `uv sync` without `--all-packages` leaves workspace members out.
 - `.env` is generated from the installed capabilities and is not committed. A setting that your own code reads is declared in `.env.example`, which says how.
+
+## Known traps
+
+- `bun run check` does not run the Python tests: the `api` project has no `check` target (only `serve` and `gen-openapi`). Run `bash tools/uv.sh run --all-packages pytest apps/api/tests -q` yourself.
+- `apps/web` carries one pre-existing failing test in `src/root-screens.test.tsx` ("a source's own screens replace the plain ones…"). Do not take it for the consequence of your change, and do not fix it in passing.
+- `apps/api/tests/test_metrics.py` does not collect — a `metric_reader` fixture is missing. Run pytest with `--ignore=apps/api/tests/test_metrics.py` for a clean signal.
+- `api.desktop` binds 8722 and walks up to 8723 and beyond when the port is taken; read the URL it prints rather than assuming.
+- PVGIS closes for maintenance and answers a redirect instead of an error: the study falls back to `estimate.py` and reports `source.degraded = true`. That is a lower precision, not a failure.
+- The portable bundle's first paint is French, because its pages are prerendered without a reader; a browser-side negotiation then switches to the browser's language.
+- The Windows executable is cross-built here and never executed here. `--target linux` is the end-to-end check: never report a launcher change as verified when only the Linux bundle ran.

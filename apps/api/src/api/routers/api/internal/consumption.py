@@ -70,7 +70,7 @@ def consumption_analyse(
             longitude=payload.location.longitude,
             unit=payload.csv_unit,
             annual_kwh=payload.annual_kwh,
-        locale=payload.locale,
+            locale=payload.locale,
             has_header=payload.csv_has_header,
         )
     except consumption_reader.ConsumptionError as error:
