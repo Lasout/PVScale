@@ -46,7 +46,8 @@ Deux serveurs, deux usages : `api.main` est l'application déployée (tracing, m
 
 **Ce qui vit hors du graphe NX.** `tools/` porte les scripts qui ne sont pas des projets : `uv.sh` (le
 seul chemin autorisé vers `uv`, avec les index configurés), `install.sh`, `gen-types.sh`, `db.sh`,
-`release.sh` (voir « Versionner une release ») et `desktop/` (le lanceur et le build de l'exécutable).
+`release.sh` (voir « Versionner une release »), `dev.sh` et `desktop/` (le lanceur et le build de
+l'exécutable).
 `.github/workflows/release.yml` publie une version depuis un tag. `apps/web/src/i18n/` et
 `apps/web/src/components/print-header.tsx` sont les deux modules transverses du front, décrits plus
 bas.
@@ -145,7 +146,7 @@ client généré se commite avec le reste : `bun run install-all` le régénère
 
 ```bash
 bun run install-all
-mistral dev
+bun run dev          # ou : mistral dev
 bun run check
 ```
 
@@ -153,9 +154,13 @@ bun run check
   le télécharge et le vérifie si besoin, puis lance `uv sync --all-packages` et `bun install`, et
   enfin `bash tools/gen-types.sh`. À relancer après un clone et après tout changement de dépendance
   ou de capacité.
+- **`bun run dev`** → `bash tools/dev.sh` : l'API et le serveur de développement du front, côte à
+  côte, dans le terminal, jusqu'à Ctrl-C. C'est le lanceur qui ne demande ni la CLI `mistral` ni
+  compte sur elle : Bun et Python suffisent. Options `--api-port`, `--web-port` et `--migrate`
+  (voir juste après).
 - **`mistral dev`** lance les modules déclarés dans `mistral.json` : le web sur le port 3001, l'API sur
-  le port 3000 (les routes sous `/api`). Sans la CLI, le même résultat s'obtient avec
-  `bunx nx run api:serve` et `bun run dev:web`.
+  le port 3000 (les routes sous `/api`), plus les modules `agent` et `worker`. Prenez-le quand vous
+  touchez à ces deux-là, ou quand vous voulez que la CLI choisisse elle-même un port libre.
 - **`bun run check`** → `nx run-many --target=build`, puis `nx run-many --target=check`. Concrètement :
   le build des pages, le test de fumée des routes (`bun scripts/smoke.ts`, c'est-à-dire `web:check`),
   la vérification de types et les tests de l'agent et du worker, et `gen-types-check` pour le client.
@@ -180,6 +185,33 @@ voient : un module qui jette au chargement, un rendu serveur qui échoue.
 > introuvable dans cet environnement ; `--ignore=apps/api/tests/test_metrics.py` les écarte et donne
 > alors 68 tests au vert). Côté front, `bun run test` passe **59 tests** et laisse un échec
 > préexistant, décrit dans « Pièges connus ».
+
+### Le lanceur sans la CLI
+
+```bash
+bash tools/dev.sh                                  # API :3000, web :3001
+bash tools/dev.sh --api-port 4000 --web-port 4001  # d'autres ports
+bash tools/dev.sh --migrate                        # passe aussi `python -m cli pre-start`
+```
+
+Le script démarre `bash tools/uv.sh run --no-sync python -m api.dev` (l'API, qui se recharge à chaque
+changement) puis attend que `/api/health/live` réponde avant de démarrer `bun run dev` dans
+`apps/web`. Il exporte `BACKEND_PORT` pour le front — la variable que lit
+`apps/web/vite-plugins/fastapi-tanstack-start.ts` pour envoyer `/api` vers l'API — et `PORT` pour
+l'API, exactement comme le fait `mistral dev`. Chaque serveur tourne dans son propre groupe de
+processus (`setsid` là où il existe) : Ctrl-C les arrête tous les deux, et l'arrêt de l'un arrête
+l'autre, pour qu'aucun ne survive au terminal qui l'a lancé.
+
+Deux différences assumées avec `mistral dev` :
+
+- les modules `agent` et `worker` ne sont pas démarrés : ils servent l'application déployée, et rien
+  de ce que le navigateur appelle ne passe par eux ;
+- l'étape `python -m cli pre-start` (migrations) est facultative, derrière `--migrate`. Un premier
+  lancement ne doit pas exiger un PostgreSQL pour afficher un formulaire qui ne le lit pas.
+
+Le script refuse de démarrer si `.venv` ou `apps/web/node_modules` manquent (`bun run install-all`
+d'abord), et si l'un des deux ports est déjà occupé : l'API ne dérive pas vers un port que le proxy du
+front ne connaît pas.
 
 ## Mettre à jour la grille tarifaire
 

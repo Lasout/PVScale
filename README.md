@@ -60,13 +60,24 @@ Les étapes sont celles de `apps/api/src/api/solar/study.py`, dans cet ordre.
 
 ```bash
 bun run install-all   # installe les deux espaces de travail (uv + bun) et régénère le client d'API
-mistral dev           # lance l'application
+bun run dev           # lance l'application
 bun run check         # build, puis les vérifications de chaque projet
 ```
 
 L'interface répond sur <http://localhost:3001>, l'API sur <http://localhost:3000> (les routes sous
 `/api`). `bun run install-all` est à relancer après avoir cloné et après tout changement de
 dépendance.
+
+`bun run dev` n'a besoin que de Bun et de Python : il démarre l'API et le serveur de développement du
+front côte à côte, puis s'arrête sur Ctrl-C.
+
+```bash
+bash tools/dev.sh --api-port 4000 --web-port 4001   # d'autres ports
+bash tools/dev.sh --migrate                         # passe aussi les migrations de la base
+```
+
+Si vous avez la CLI `mistral`, `mistral dev` reste le lanceur complet : il démarre en plus les modules
+`agent` et `worker`, et donne à l'API un port qu'aucun autre processus n'occupe.
 
 ## Version portable Windows
 

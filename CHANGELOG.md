@@ -9,6 +9,14 @@ de ce tag avec `bash tools/desktop/build.sh`.
 
 ## [Unreleased]
 
+### Ajouté
+
+- **Lancement sans la CLI `mistral`.** `bun run dev` (ou `bash tools/dev.sh`) démarre l'API et le
+  serveur de développement du front côte à côte, avec des ports au choix (`--api-port`, `--web-port`)
+  et, sur demande seulement, les migrations de la base (`--migrate`). Ctrl-C arrête les deux, et
+  l'arrêt de l'un arrête l'autre. `mistral dev` reste le lanceur complet, avec les modules `agent` et
+  `worker`.
+
 ## [0.2.1] — 2026-12-28
 
 ### Corrigé

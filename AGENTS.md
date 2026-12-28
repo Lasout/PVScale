@@ -5,7 +5,8 @@ This is a Mistral Apps workspace: a Bun workspace and a uv workspace under one N
 ## Commands
 
 - `bun run install-all`: install both workspaces. Run it after cloning and after any dependency or capability change.
-- `mistral dev`: run the app locally.
+- `bun run dev`: run the app locally without the `mistral` CLI — `tools/dev.sh` starts the API and the web dev server side by side, ports given with `--api-port` / `--web-port`, database migrations only with `--migrate`. Use it when the CLI is not installed.
+- `mistral dev`: run the app locally through the CLI, which also starts the `agent` and `worker` modules and picks a free port for the API.
 - `bun run check`: build, then run every project's checks. Run it before calling a change done. `bunx nx run <project>:check` checks one project.
 - `bash tools/uv.sh add --package <member> <dependency>`: add a Python dependency. `bun run lock` refreshes `uv.lock`.
 - `mistral deploy`: deploy the pushed commit, so commit and push first. `mistral apps modules` lists the modules it deploys.

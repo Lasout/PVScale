@@ -23,7 +23,8 @@ Mistral Apps workspace — a Bun workspace and a uv workspace under one NX graph
 
 ```bash
 bun run install-all                  # both workspaces + the generated client; after cloning and after any dependency change
-mistral dev                          # run the app (web 3001, api 3000)
+bun run dev                          # run the app without the mistral CLI (api 3000, web 3001)
+mistral dev                          # the same through the CLI, plus the agent and worker modules
 bun run check                        # build, then every project's checks — run before calling a change done
 bunx nx run <project>:check          # one project
 bash tools/uv.sh run --all-packages pytest apps/api/tests -q
