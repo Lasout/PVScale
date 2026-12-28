@@ -25,6 +25,9 @@ _Français : le journal est publié en anglais depuis la 0.2.3 ; l'historique de
 
 ## [0.2.3] — 2026-12-28
 
+> The macOS build is not in this release: the macOS runner never came free while it waited, so the
+> release went out with the other two. `PVScale.app` ships with the next version.
+
 ### Added
 
 - **Linux and macOS builds.** `--target linux` produces a real AppImage (desktop entry, icon,

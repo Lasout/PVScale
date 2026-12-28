@@ -102,7 +102,11 @@ jobs:
   publish:
     name: Publish the release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/')
+    # `!cancelled()` rather than a success check: a platform whose runner never came free, or whose
+    # job failed, must not hold the other two hostage — `v0.2.3` waited an hour on a queued macOS
+    # runner before this was understood. The release says in its notes which files it carries, and
+    # the missing platform arrives with the next version.
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -115,9 +119,11 @@ jobs:
           merge-multiple: true
 
       - name: Extract the changelog entry
+        shell: bash
         run: |
           python3 - "${{ github.ref_name }}" <<'PY' > release-notes.md
           import io
+          import os
           import re
           import sys
 
@@ -133,21 +139,47 @@ jobs:
           else:
               print(match.group(1).strip())
           print()
-          print("**Three portable builds, one file each, nothing to install.** Each carries its own")
-          print("Python runtime and the prerendered pages; on first launch it unpacks into the user's cache")
-          print("directory, starts the server on `127.0.0.1:8722` and opens the browser. Every file is")
-          print("published with its SHA-256.")
-          print()
-          print("| System | File | First launch |")
-          print("| --- | --- | --- |")
-          print("| Windows x64 | `PVScale.exe` | Double-click. Unsigned, so SmartScreen asks once. |")
-          print("| Linux x86_64 | `PVScale-x86_64.AppImage` | `chmod +x`, then double-click; without FUSE,"
-                 " `--appimage-extract-and-run`. |")
-          print("| macOS Apple Silicon | `PVScale-macos-arm64.zip` | Unzip, then right-click → Open on"
-                 " `PVScale.app`: ad-hoc signed, not notarised. |")
+
+          # What this release actually carries: the workflow publishes whatever the runners produced,
+          # so the table is built from the files that are here, not from a list of intentions.
+          builds = [
+              ("PVScale.exe", "Windows x64", "Double-click. Unsigned, so SmartScreen asks once."),
+              ("PVScale-x86_64.AppImage", "Linux x86_64",
+               "`chmod +x`, then double-click; without FUSE, `--appimage-extract-and-run`."),
+              ("PVScale-macos-arm64.zip", "macOS Apple Silicon",
+               "Unzip, then right-click → Open on `PVScale.app`: ad-hoc signed, not notarised."),
+          ]
+          present = set(os.listdir("release-assets"))
+          here = [build for build in builds if build[0] in present]
+          absent = [build for build in builds if build[0] not in present]
+
+          if here:
+              print("**Portable builds, one file each, nothing to install.** Each carries its own")
+              print("Python runtime and the prerendered pages; on first launch it unpacks into the")
+              print("user's cache directory, starts the server on `127.0.0.1:8722` and opens the")
+              print("browser. Every file is published with its SHA-256.")
+              print()
+              print("| System | File | First launch |")
+              print("| --- | --- | --- |")
+              for name, system, how in here:
+                  print(f"| {system} | `{name}` | {how} |")
+          for name, system, _ in absent:
+              print()
+              print(f"> {system} is not in this release: its build did not produce a file. See")
+              print(f"> `CHANGELOG.md` and the next version, which carries it.")
           print()
           print("Made with <3 by Lasout and AI")
           PY
+
+      # Nothing produced means nothing to publish: say so instead of creating an empty release.
+      - name: Check the release has files
+        shell: bash
+        run: |
+          if [ -z "$(ls -A release-assets 2>/dev/null)" ]; then
+            echo "No artifact was produced by any platform; no release to publish." >&2
+            exit 1
+          fi
+          ls -l release-assets
 
       - name: Publish the release
         env:
