@@ -12,7 +12,7 @@ This is a Mistral Apps workspace: a Bun workspace and a uv workspace under one N
 - `mistral deploy`: deploy the pushed commit, so commit and push first. `mistral apps modules` lists the modules it deploys.
 - `mistral apps logs <module>`: read a deployed module's logs, `--build` for its latest build. Leave the module out to read the gateway.
 - `bash tools/release.sh X.Y.Z --dry-run`, then `--push`: cut a release — close the CHANGELOG section, move the version in the root `package.json`, commit, tag, push. The tag triggers `.github/workflows/release.yml`, which rebuilds the desktop app and publishes the GitHub release.
-- `bash tools/desktop/build.sh`: build the portable desktop app, one executable that carries a Python runtime, the API and the prerendered pages. `dist/desktop/PVScale.exe` is the Windows build, cross-compiled here; `--target linux` builds the same bundle for this machine, which is how it is checked end to end. It compiles with the bun version `packageManager` pins, and only that one: the runtime is embedded in the executable, so another bun means another binary.
+- `bash tools/desktop/build.sh`: build the portable desktop app, one executable that carries a Python runtime, the API and the prerendered pages. `--target windows` (the default) produces `dist/desktop/PVScale.exe`, cross-compiled anywhere; `--target linux` produces the same bundle for this machine plus an AppImage, which is how it is checked end to end; `--target macos` produces a `PVScale.app` in a zip and only runs on macOS. The last two pack the host's own CPython, so they refuse to run elsewhere. It compiles with the bun version `packageManager` pins, and only that one: the runtime is embedded in the executable, so another bun means another binary.
 
 ## Project rules
 

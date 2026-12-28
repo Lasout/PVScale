@@ -10,8 +10,9 @@ batterie.
 
 ![Accueil de PVScale](docs/img/01-accueil.png)
 
-**[Télécharger PVScale.exe](https://github.com/Lasout/PVScale/releases/latest)** — Windows x64, un
-seul fichier d'environ 125 Mo, rien à installer, à côté duquel la release publie son SHA-256.
+**[Télécharger PVScale](https://github.com/Lasout/PVScale/releases/latest)** — Windows x64, Linux
+x86_64 et macOS Apple Silicon : un fichier par système, rien à installer, chacun publié avec son
+SHA-256.
 
 ## Ce que ça fait
 
@@ -82,30 +83,35 @@ bash tools/dev.sh --migrate                         # passe aussi les migrations
 Si vous avez la CLI `mistral`, `mistral dev` reste le lanceur complet : il démarre en plus les modules
 `agent` et `worker`, et donne à l'API un port qu'aucun autre processus n'occupe.
 
-## Version portable Windows
+## Versions portables
 
-La version à utiliser est celle de la page [Releases](https://github.com/Lasout/PVScale/releases) :
-elle est construite par la CI depuis le tag, sur un runner propre, et publiée avec son empreinte.
+Trois builds, un fichier chacun, rien à installer. Ils viennent de la page
+[Releases](https://github.com/Lasout/PVScale/releases) — construite par la CI depuis le tag, sur un
+runner du système visé, et publiée avec son empreinte SHA-256.
 
-Pour la construire soi-même :
+| Système | Fichier | Première ouverture |
+| --- | --- | --- |
+| Windows x64 | `PVScale.exe` | Double-clic. SmartScreen demande une confirmation : le binaire n'est pas signé. |
+| Linux x86_64 | `PVScale-x86_64.AppImage` | `chmod +x` puis double-clic. Sans FUSE : `--appimage-extract-and-run`. |
+| macOS Apple Silicon | `PVScale-macos-arm64.zip` | Décompresser, puis **clic droit → Ouvrir** sur `PVScale.app` (signature ad-hoc, non notariée) ; sinon `xattr -dr com.apple.quarantine PVScale.app`. |
+
+Les trois embarquent un Python 3.12, les sources de l'API et les pages déjà rendues. Au premier
+lancement, chacun se décompresse dans le dossier de cache de l'utilisateur (`%LOCALAPPDATA%\PVScale\
+<build>`, `~/.cache/PVScale/<build>`), démarre le serveur sur `127.0.0.1:8722` et ouvre le navigateur ;
+les lancements suivants partent directement du dossier décompressé.
+
+Pour les construire soi-même :
 
 ```bash
-bash tools/desktop/build.sh
+bash tools/desktop/build.sh                  # dist/desktop/PVScale.exe (Windows x64, cross-compilé)
+bash tools/desktop/build.sh --target linux   # dist/desktop/linux-x64/PVScale + PVScale-x86_64.AppImage
+bash tools/desktop/build.sh --target macos   # dist/desktop/PVScale-macos-<arch>.zip (sur macOS)
 ```
 
-Le résultat est `dist/desktop/PVScale.exe` : un seul fichier d'environ 125 Mo (l'essentiel est le
-runtime de Bun, compilé dedans), rien à installer. Il
-embarque un Python 3.12, les sources de l'API et les pages déjà rendues ; au premier lancement il se
-décompresse dans `%LOCALAPPDATA%\PVScale\<build>`, démarre le serveur sur `127.0.0.1:8722` et ouvre le
-navigateur. Les lancements suivants partent directement du dossier décompressé.
-
-```bash
-bash tools/desktop/build.sh --target linux
-```
-
-construit le même paquet pour la machine qui le fabrique (`dist/desktop/linux-x64/PVScale`) : c'est
-la vérification de bout en bout, puisque l'exécutable Windows est compilé ici mais ne peut être lancé
-que sous Windows.
+`--target linux` et `--target macos` doivent tourner sur leur propre système : ils embarquent le
+CPython de la machine qui les fabrique, et aucune roue macOS ne s'installe depuis Linux. La cible
+Linux sert aussi de vérification de bout en bout : elle exerce la même archive, le même lanceur et le
+même serveur que le build Windows, qui lui ne se lance que sous Windows.
 
 ## Documentation
 

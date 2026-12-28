@@ -383,8 +383,36 @@ PAYLOAD="$STAGE/payload.tar.gz"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 # Deterministic on purpose: the build id below is the archive's own digest, so two builds of the same
-# tree land in the same cache directory instead of unpacking a second copy.
-tar --sort=name --owner=0 --group=0 --numeric-owner -C "$BUNDLE" -czf "$PAYLOAD" app python web
+# tree land in the same cache directory instead of unpacking a second copy. Written with Python's
+# `tarfile` rather than with `tar`: the flags that make a GNU archive reproducible (`--sort=name`,
+# `--owner=0`, `--numeric-owner`) have no equivalent in the bsdtar macOS ships, and both platforms
+# must produce the same archive. Names are sorted, ownership zeroed, timestamps dropped and gzip's
+# own mtime cleared; file modes are kept, since the runtime's binaries have to stay executable.
+python3 - "$BUNDLE" "$PAYLOAD" <<'PAYLOAD_TAR'
+import gzip
+import os
+import sys
+import tarfile
+
+root, out = sys.argv[1], sys.argv[2]
+
+with open(out, "wb") as raw:
+    with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=9, mtime=0) as compressed:
+        with tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as archive:
+            for directory, dirnames, filenames in os.walk(root):
+                dirnames.sort()
+                for name in sorted(dirnames) + sorted(filenames):
+                    path = os.path.join(directory, name)
+                    info = archive.gettarinfo(path, arcname=os.path.relpath(path, root))
+                    info.uid = info.gid = 0
+                    info.uname = info.gname = ""
+                    info.mtime = 0
+                    if info.isfile():
+                        with open(path, "rb") as handle:
+                            archive.addfile(info, handle)
+                    else:
+                        archive.addfile(info)
+PAYLOAD_TAR
 
 BUILD_ID="$(sha256sum "$PAYLOAD" | cut -c1-12)"
 # The release the bundle carries, from the one place a version is written.

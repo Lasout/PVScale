@@ -300,10 +300,19 @@ navigateur piloté et compter les pages du fichier obtenu.
 ## Le build de bureau
 
 ```bash
-bash tools/desktop/build.sh                 # dist/desktop/PVScale.exe (Windows x64)
-bash tools/desktop/build.sh --target linux  # dist/desktop/linux-x64/PVScale (vérification locale)
-bash tools/desktop/build.sh --keep          # garde l'étape de travail pour inspecter
+bash tools/desktop/build.sh                    # dist/desktop/PVScale.exe (Windows x64, cross-compilé)
+bash tools/desktop/build.sh --target linux     # dist/desktop/linux-x64/PVScale
+                                               # + dist/desktop/PVScale-x86_64.AppImage
+bash tools/desktop/build.sh --target macos     # dist/desktop/PVScale-macos-<arch>.zip (sur macOS)
+bash tools/desktop/build.sh --no-appimage      # Linux : le binaire seul, sans l'AppImage
+bash tools/desktop/build.sh --keep             # garde l'étape de travail pour inspecter
 ```
+
+Trois cibles, et une règle qui explique les deux dernières : **chaque cible assemble le CPython de la
+machine qui la fabrique**. Windows fait exception, son runtime étant le zip `embeddable` de
+python.org, identique partout et donc cross-compilable. `--target linux` et `--target macos` refusent
+donc de s'exécuter ailleurs que sur leur système, avec un message qui dit pourquoi plutôt qu'un échec
+de résolution de roues. Le workflow de release lance chacun sur un runner de son système.
 
 Le script (`tools/desktop/build.sh`) assemble quatre choses :
 
@@ -360,11 +369,40 @@ refusé. Le reste retombe sur la déduction habituelle. `desktop.py` répond aus
 le build n'en a pas laissé (route serveur impossible à prérendre), et refuse tout chemin qui
 remonterait hors du dossier web.
 
-**L'exécutable Windows est cross-compilé.** Il est assemblé, compilé et inspecté sous Linux, mais
-seul Windows peut le lancer. C'est la raison d'être de `--target linux` : il exerce la même archive,
-le même lanceur et le même serveur, avec le même jeu de quatre paquets, pour attraper un paquet cassé
-avant de l'envoyer à quelqu'un. Les tests de `apps/api/tests/test_desktop.py` couvrent le serveur
-lui-même (pages, actifs hachés, chemins d'API, 404, remontée de chemin, manifeste, port libre).
+**L'exécutable Windows est cross-compilé.** Il est assemblé, compilé et inspecté depuis n'importe
+quelle machine, mais seul Windows peut le lancer. C'est la raison d'être de `--target linux` : il
+exerce la même archive, le même lanceur et le même serveur, avec le même jeu de quatre paquets, pour
+attraper un paquet cassé avant de l'envoyer à quelqu'un. Les tests de
+`apps/api/tests/test_desktop.py` couvrent le serveur lui-même (pages, actifs hachés, chemins d'API,
+404, remontée de chemin, manifeste, port libre).
+
+**L'AppImage Linux.** Le binaire compilé est déjà autonome ; l'AppImage ajoute ce qu'un fichier posé
+au hasard n'a pas : une entrée de bureau, un nom dans le menu des applications et une icône.
+`make_appimage` assemble un AppDir (`usr/bin/PVScale`, `pvscale.desktop`, `pvscale.png`, `.DirIcon`,
+`AppRun` qui fait `exec "$APPDIR/usr/bin/PVScale" "$@"`) puis appelle `appimagetool`, téléchargé une
+fois dans `.cache/desktop/`. Deux choses à savoir :
+
+- `appimagetool` est lui-même une AppImage : il est lancé avec `--appimage-extract-and-run`, comme
+  l'image produite peut l'être, parce que FUSE manque sur les systèmes minimaux et dans les
+  conteneurs. Une personne dont la distribution n'a pas FUSE utilise le même drapeau.
+- si le téléchargement ou la fabrication échoue, le script le dit et **laisse le binaire seul**, qui
+  est un build complet. Une AppImage en moins n'est pas un build en moins.
+
+L'image est en lecture seule une fois montée ; le payload se décompresse donc dans
+`~/.cache/PVScale/<build>`, comme pour le binaire nu.
+
+**Le bundle macOS.** macOS ne lance pas un Mach-O posé dans un dossier : il lui faut un `.app`, avec
+`Contents/MacOS/PVScale`, un `Contents/Info.plist` (identifiant, version, exécutable, `LSMinimum
+SystemVersion` 11.0) et `Contents/Resources/AppIcon.icns`. L'icône se fabrique avec `sips` et
+`iconutil` à partir des deux PNG que l'application web embarque déjà (`apps/web/src/assets/`). Le
+bundle est ensuite signé **ad hoc** (`codesign --sign -`) : un binaire arm64 doit porter au moins
+cela pour démarrer, et Gatekeeper inspecte le bundle, pas le fichier nu. Ce n'est pas une signature
+Developer ID, donc au premier lancement d'une copie téléchargée il faut un clic droit → Ouvrir, ou
+`xattr -dr com.apple.quarantine PVScale.app`. Le `.app` est distribué dans un zip, parce qu'un
+téléchargement doit conserver le bit exécutable et la forme du dossier.
+
+`--target macos` construit pour l'architecture de la machine (`arm64` sur Apple Silicon, `x64` sur
+Intel) et nomme le fichier en conséquence : `PVScale-macos-arm64.zip`.
 
 ## Versionner une release
 
@@ -468,6 +506,9 @@ tarifs réglementés (CRE) et les données PVGIS gardent leurs propres termes.
 - **L'exécutable Windows n'est jamais exécuté ici.** Il est cross-compilé et inspecté ; `--target
   linux` construit le même paquet pour la vérification de bout en bout. Ne dites pas qu'un
   changement du lanceur est vérifié s'il n'a été vérifié que sur Linux.
+- **Le build macOS n'est jamais lancé ici.** Il se construit sur un runner macOS, et son `.app` n'a
+  été ni ouvert ni notarié : la CI prouve que le bundle est assemblé et signé ad hoc, pas qu'il
+  démarre sur un Mac. Dites-le ainsi.
 - **Un test du front échoue déjà.** `bun run test` dans `apps/web` laisse un échec préexistant dans
   `src/root-screens.test.tsx` : « a source's own screens replace the plain ones, given the words and
   the paths ». Le reste de la suite passe ; ne le prenez pas pour la conséquence de votre changement,

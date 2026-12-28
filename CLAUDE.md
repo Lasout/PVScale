@@ -31,7 +31,7 @@ bash tools/uv.sh run --all-packages pytest apps/api/tests -q
 cd apps/web && bun run test
 bash tools/uv.sh add --package <member> <dependency>
 bash tools/release.sh X.Y.Z --dry-run    # then --push
-bash tools/desktop/build.sh [--target windows|linux]
+bash tools/desktop/build.sh [--target windows|linux|macos]   # linux adds an AppImage, macos a .app in a zip
 bunx nx run fastapi-tanstack-start:gen-types   # after changing an API model or route
 ```
 

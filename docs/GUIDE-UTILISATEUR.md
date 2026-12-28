@@ -21,6 +21,27 @@ Avant de commencer, munissez-vous de :
 
 Et, pour la lecture : quelques minutes pour le formulaire, le temps d'une requête pour le calcul.
 
+## Installer l'application
+
+PVScale se télécharge depuis la page [Releases](https://github.com/Lasout/PVScale/releases) : un
+fichier par système, rien à installer, aucune donnée envoyée à un serveur — l'application est votre
+ordinateur.
+
+- **Windows** : `PVScale.exe`, double-clic. Windows demande une confirmation (« Informations
+  supplémentaires » puis « Exécuter quand même »), parce que le fichier n'est pas signé ; c'est
+  normal et sans risque.
+- **Linux** : `PVScale-x86_64.AppImage`. Rendez-le exécutable une fois (`chmod +x`), puis double-clic.
+  Si votre système refuse de le monter, lancez-le avec
+  `./PVScale-x86_64.AppImage --appimage-extract-and-run`.
+- **macOS (Apple Silicon)** : `PVScale-macos-arm64.zip`. Décompressez-le, puis faites un **clic droit
+  → Ouvrir** sur `PVScale.app` la première fois : sans Developer ID, macOS refuse un double-clic
+  ordinaire. Si le message persiste, `xattr -dr com.apple.quarantine PVScale.app` lève la marque de
+  quarantaine.
+
+Chaque fichier est publié avec son empreinte SHA-256, pour vérifier un téléchargement si le cœur vous
+en dit. Le premier lancement prend quelques secondes — l'application se décompresse une fois dans le
+dossier de cache de votre session — puis le navigateur s'ouvre sur le formulaire.
+
 ## 1. Décrire le projet
 
 Le formulaire tient en cinq sections numérotées, dans l'ordre où l'application les attend. Rien

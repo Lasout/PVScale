@@ -9,6 +9,14 @@ de ce tag avec `bash tools/desktop/build.sh`.
 
 ## [Unreleased]
 
+### Ajouté
+
+- **Builds Linux et macOS.** `--target linux` produit une vraie AppImage (entrée de bureau, icône,
+  `AppRun`) à côté du binaire auto-extractible, et `--target macos` un `PVScale.app` signé ad hoc et
+  zippé, avec son `Info.plist` et son icône `.icns`. La release publie les trois systèmes avec leurs
+  empreintes ; le workflow construit chacun sur un runner de son système, puisque Linux et macOS
+  embarquent leur propre CPython.
+
 ### Corrigé
 
 - **Le build de bureau compile avec le Bun épinglé.** `bun build --compile` embarque le runtime de
