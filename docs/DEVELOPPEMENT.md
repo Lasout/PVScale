@@ -431,11 +431,18 @@ Ce que `tools/release.sh` fait, dans l'ordre :
 4. Commite (`chore(release): vX.Y.Z`) et pose un tag annoté `vX.Y.Z`.
 5. Avec `--push`, pousse le commit et le tag.
 
-Le tag prend la suite : `.github/workflows/release.yml` construit `dist/desktop/PVScale.exe` sur un
-runner propre, vérifie le commit (`bun run check`), écrit une empreinte SHA-256, rédige la note de
-version à partir de l'entrée du journal, et publie la release GitHub avec l'exécutable en pièce
-jointe. Rien n'est téléversé depuis la machine qui prépare la version, et l'exécutable publié vient
-toujours du commit tagué.
+Le tag prend la suite, en deux temps.
+
+Une matrice de construction, une entrée par système (`ubuntu-latest` pour Windows et Linux,
+`macos-latest` pour macOS) : chaque job installe l'espace de travail, vérifie le commit
+(`bun run check`), construit sa cible (`bash tools/desktop/build.sh --target …`) et dépose ses
+fichiers en artefact de run, avec `sha256sum` ou `shasum` selon ce que la machine a. Le job macOS
+n'est pas une formalité : c'est la seule machine capable d'assembler le `.app` et de le signer.
+
+Puis le job `publish`, déclenché seulement sur un tag : il télécharge les trois artefacts côte à côte,
+rédige la note de version à partir de l'entrée du journal, et crée la release avec les six fichiers.
+Rien n'est téléversé depuis la machine qui prépare la version, et ce qui est publié vient toujours du
+commit tagué.
 
 Le déploiement de l'application en ligne reste distinct : `mistral deploy` déploie le commit poussé,
 donc commitez et poussez avant de déployer.

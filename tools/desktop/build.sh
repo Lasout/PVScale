@@ -270,8 +270,17 @@ PLIST
     echo "codesign is missing: the bundle is unsigned and Gatekeeper will refuse it." >&2
   fi
 
+  # Absolute paths inside the subshell: `zip` runs from the bundle's parent, where the script's
+  # relative `dist/desktop/...` would name a directory that does not exist.
   rm -f "$zip"
-  ( cd "$root" && zip -qry "$zip" "$NAME.app" )
+  local root_abs zip_abs
+  root_abs="$(cd "$root" && pwd)"
+  zip_abs="$(cd "$DIST" && pwd)/$(basename "$zip")"
+  if command -v ditto >/dev/null 2>&1; then
+    ( cd "$root_abs" && ditto -c -k --keepParent "$NAME.app" "$zip_abs" )
+  else
+    ( cd "$root_abs" && zip -qry "$zip_abs" "$NAME.app" )
+  fi
   printf 'app       %s\n' "$app"
   printf 'zip       %s (%s)\n' "$zip" "$(du -h "$zip" | cut -f1)"
 }

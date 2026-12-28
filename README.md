@@ -135,7 +135,9 @@ bash tools/release.sh 0.2.1 --push
 
 Le script ferme la section « Unreleased » du journal, incrémente la version du `package.json`
 racine, commit, tague et pousse. Le tag déclenche `.github/workflows/release.yml`, qui reconstruit
-l'exécutable portable sur un runner propre et publie la release GitHub avec son empreinte SHA-256.
+les trois builds portables sur des runners propres — un par système, puisque Linux et macOS
+embarquent leur propre Python — et publie la release GitHub avec les six fichiers : trois builds et
+leurs empreintes SHA-256.
 
 ## Sources et limites
 
